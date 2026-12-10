@@ -24,6 +24,8 @@ export interface InitResult {
   settingsError?: string;
   /** Paths meto could not handle and left as they are. */
   invalid: string[];
+  /** Why `git init` could not run; set only then. */
+  gitProblem?: string;
 }
 
 const SETTINGS_PATH = ".claude/settings.json";
@@ -97,15 +99,24 @@ async function writeSettings(dir: string, stack: TechStack): Promise<{ state: In
   return { state: existing === undefined ? "created" : "merged" };
 }
 
-/** `git init` unless dir already lies inside a work tree. Never commits. */
-async function ensureGitRepo(dir: string): Promise<void> {
+/** `git init` unless dir already lies inside a work tree. Never commits. Returns the cause when git could not run. */
+async function ensureGitRepo(dir: string): Promise<string | undefined> {
   try {
-    if ((await runGit(["rev-parse", "--is-inside-work-tree"], dir)) === "true") return;
+    if ((await runGit(["rev-parse", "--is-inside-work-tree"], dir)) === "true") return undefined;
   } catch {
     // not a work tree
   }
-  await runGit(["init"], dir);
+  try {
+    await runGit(["init"], dir);
+    return undefined;
+  } catch (error) {
+    const message = (error as Error).message;
+    return /ENOENT/.test(message) ? "git not found" : message;
+  }
 }
+
+const gitWarning = (cause: string): string =>
+  `warning: could not run git init (${cause}). meto's agents commit their work: install git if needed and run \`git init\` in this folder before building.\n`;
 
 /** Writes the 2.0 project skeleton into dir. Existing files are never overwritten, except that settings.json is merged. */
 export async function initProject(dir: string, opts: InitOptions, templatesDir = DEFAULT_TEMPLATES): Promise<InitResult> {
@@ -135,8 +146,8 @@ export async function initProject(dir: string, opts: InitOptions, templatesDir =
     (await writeNew(join(dir, STACK_RULES_PATH), rules) ? written : skipped).push(STACK_RULES_PATH);
   }
 
-  await ensureGitRepo(dir);
-  return { written, skipped, settings: settings.state, settingsError: settings.error, invalid };
+  const gitProblem = await ensureGitRepo(dir);
+  return { written, skipped, settings: settings.state, settingsError: settings.error, invalid, gitProblem };
 }
 
 interface InitArgs {
@@ -256,6 +267,7 @@ export async function runInit(args: string[], cwd: string, isInteractive: () => 
       `${SETTINGS_PATH} is invalid and was left unchanged: ${result.settingsError ?? "it cannot be merged"}. Fix it and run meto-cli init again to enable the meto plugin.\n`,
     );
   }
+  if (result.gitProblem !== undefined) process.stderr.write(gitWarning(result.gitProblem));
   process.stdout.write(summary(result));
   return 0;
 }

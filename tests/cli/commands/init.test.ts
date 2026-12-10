@@ -253,6 +253,40 @@ describe("runInit", () => {
     expect(await read("CLAUDE.md")).toMatch(/^# demo/);
   });
 
+  describe("git", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("writes everything, warns on stderr and exits 0 when git is unavailable", async () => {
+      // On Windows PATH and Path are one variable: stub it once so it is restored.
+      vi.stubEnv(process.platform === "win32" ? "Path" : "PATH", "");
+      const code = await runInit(["--name", "demo", "--stack", "go", "--yes"], dir);
+      expect(code).toBe(0);
+      expect(await read("CLAUDE.md")).toMatch(/^# demo/);
+      expect(existsSync(join(dir, "ai/slices/done/.gitkeep"))).toBe(true);
+      expect(out.join("")).toContain("Written:");
+      expect(existsSync(join(dir, ".git"))).toBe(false);
+      const stderr = err.join("");
+      expect(stderr).toContain("git not found");
+      expect(stderr).toContain("git init");
+      expect(stderr).toContain("commit");
+    });
+
+    it("prints no warning when git works, and makes a new folder a repo", async () => {
+      expect(await runInit(["--name", "demo", "--stack", "go", "--yes"], dir)).toBe(0);
+      expect(err.join("")).toBe("");
+      expect(existsSync(join(dir, ".git"))).toBe(true);
+    });
+
+    it("prints no warning and makes no nested repo inside an existing repo", async () => {
+      await runGit(["init"], dir);
+      expect(await runInit(["sub", "--name", "sub", "--stack", "go", "--yes"], dir)).toBe(0);
+      expect(err.join("")).toBe("");
+      expect(existsSync(join(dir, "sub/.git"))).toBe(false);
+    });
+  });
+
   it("rejects an unknown stack and lists the valid ones", async () => {
     const code = await runInit(["--stack", "cobol", "--yes"], dir);
     expect(code).toBe(1);
