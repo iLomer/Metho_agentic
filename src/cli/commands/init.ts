@@ -143,14 +143,15 @@ function parseArgs(args: string[]): InitArgs | string {
   const parsed: InitArgs = { yes: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--yes") parsed.yes = true;
+    if (arg === "--yes" || arg === "-y") parsed.yes = true;
     else if (arg === "--name" || arg === "--stack") {
       const value = args[++i];
       if (value === undefined || value.startsWith("--")) return `${arg} needs a value`;
       if (arg === "--name") parsed.name = value;
       else parsed.stack = value;
-    } else if (parsed.dir === undefined && !arg.startsWith("--")) parsed.dir = arg;
-    else return `unknown option: ${arg}`;
+    } else if (arg.startsWith("-")) return `unknown option: ${arg}`;
+    else if (parsed.dir === undefined) parsed.dir = arg;
+    else return `init takes one folder; extra argument: ${arg}`;
   }
   return parsed;
 }
@@ -207,6 +208,10 @@ export async function runInit(args: string[], cwd: string, isInteractive: () => 
   const parsed = parseArgs(args);
   if (typeof parsed === "string") {
     process.stderr.write(parsed + "\n");
+    return 1;
+  }
+  if (parsed.name !== undefined && parsed.name.trim() === "") {
+    process.stderr.write("the project name cannot be empty\n");
     return 1;
   }
   if (parsed.stack !== undefined && !isStack(parsed.stack)) {

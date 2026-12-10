@@ -48,6 +48,11 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
+  if (args.includes("--help") || args.includes("-h")) {
+    process.stdout.write(HELP);
+    return 0;
+  }
+
   const root = process.cwd();
   // init checks its own target dir, which may differ from cwd.
   if (command !== "init" && command !== "migrate" && (await isLegacyProject(root))) {

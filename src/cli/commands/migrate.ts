@@ -44,7 +44,7 @@ export async function runMigrate(
   let yes = false;
   for (const arg of args) {
     if (arg === "--check") check = true;
-    else if (arg === "--yes") yes = true;
+    else if (arg === "--yes" || arg === "-y") yes = true;
     else return fail(`unknown option: ${arg}`);
   }
 

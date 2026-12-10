@@ -237,6 +237,34 @@ describe("runInit", () => {
     expect(existsSync(join(target, ".claude/rules/stack.md"))).toBe(false);
   });
 
+  it("accepts -y like --yes", async () => {
+    const target = join(dir, "short");
+    expect(await runInit(["short", "-y"], dir)).toBe(0);
+    expect(await readFile(join(target, "CLAUDE.md"), "utf8")).toMatch(/^# short/);
+  });
+
+  for (const name of ["", "   "]) {
+    it(`rejects --name ${JSON.stringify(name)} and writes nothing`, async () => {
+      expect(await runInit(["--name", name, "--stack", "go", "--yes"], dir)).toBe(1);
+      expect(err.join("")).toContain("name cannot be empty");
+      expect(await readdir(dir)).toEqual([]);
+    });
+  }
+
+  it("names the extra folder argument", async () => {
+    expect(await runInit(["one", "two"], dir)).toBe(1);
+    const stderr = err.join("");
+    expect(stderr).toContain("init takes one folder");
+    expect(stderr).toContain("two");
+    expect(stderr).not.toContain("unknown option");
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("still reports a truly unknown option", async () => {
+    expect(await runInit(["--bogus"], dir)).toBe(1);
+    expect(err.join("")).toContain("unknown option: --bogus");
+  });
+
   it("reports an invalid settings.json on stderr and still exits 0", async () => {
     await mkdir(join(dir, ".claude"), { recursive: true });
     await writeFile(join(dir, ".claude/settings.json"), "{ not json");
