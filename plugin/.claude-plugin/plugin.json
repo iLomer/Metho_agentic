@@ -1,0 +1,8 @@
+{
+  "name": "meto",
+  "version": "2.0.0",
+  "description": "The meto method: grill, spec, slices, cook, pr, retro, with agent memory and a tester on every slice",
+  "author": { "name": "Ionut Lomer" },
+  "repository": "https://github.com/iLomer/Metho_agentic",
+  "license": "MIT"
+}

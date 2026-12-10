@@ -1,6 +1,6 @@
 # Decisions Log — {{PROJECT_NAME}}
 
-Settled decisions. Never re-debate these.
+Settled decisions. A decision that changes one is a new entry that says which entry it amends.
 
 ---
 

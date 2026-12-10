@@ -1,13 +1,29 @@
 import { execFile } from "node:child_process";
-import { resolve } from "node:path";
 
 /**
- * Executes a git command in the specified directory.
- * Returns a promise that resolves with stdout or rejects with an error.
+ * The env git runs with: never prompt for credentials. A BatchMode ssh command
+ * is added only when the user has no ssh setup of their own (GIT_SSH_COMMAND,
+ * GIT_SSH or the repo's core.sshCommand), since GIT_SSH_COMMAND would override it.
  */
-function runGit(args: string[], cwd: string): Promise<string> {
+export function gitEnv(base: NodeJS.ProcessEnv = process.env, coreSshCommand?: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+  if (!base.GIT_SSH_COMMAND && !base.GIT_SSH && !coreSshCommand) env.GIT_SSH_COMMAND = "ssh -o BatchMode=yes";
+  return env;
+}
+
+/**
+ * Executes a git command in the specified directory, never prompting.
+ * Resolves with trimmed stdout; rejects on a non-zero exit, or once timeoutMs
+ * (default 20s) passes. A timer settles the promise, so a grandchild that keeps
+ * the pipes open after the kill cannot leave it pending.
+ */
+export function runGit(args: string[], cwd: string, timeoutMs = 20_000, env: NodeJS.ProcessEnv = gitEnv()): Promise<string> {
   return new Promise((promiseResolve, promiseReject) => {
-    execFile("git", args, { cwd }, (error, stdout, stderr) => {
+    let settled = false;
+    const child = execFile("git", args, { cwd, env }, (error, stdout, stderr) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       if (error) {
         const message = stderr.trim() || error.message;
         promiseReject(new Error(`git ${args[0]}: ${message}`));
@@ -15,25 +31,11 @@ function runGit(args: string[], cwd: string): Promise<string> {
       }
       promiseResolve(stdout.trim());
     });
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill();
+      promiseReject(new Error(`git ${args[0]}: timed out after ${timeoutMs} ms`));
+    }, timeoutMs);
   });
-}
-
-/**
- * Initializes a git repository in the output directory and creates
- * an initial commit with all scaffolded files.
- *
- * Assumes the .gitignore has already been written as part of the
- * template rendering step.
- *
- * @param outputDir - The scaffolded project directory
- */
-export async function initGitRepo(outputDir: string): Promise<void> {
-  const absoluteDir = resolve(outputDir);
-
-  await runGit(["init"], absoluteDir);
-  await runGit(["add", "-A"], absoluteDir);
-  await runGit(
-    ["commit", "-m", "chore(scaffold): initialize project [bootstrap]"],
-    absoluteDir,
-  );
 }

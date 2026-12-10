@@ -1,0 +1,62 @@
+export type SliceStatus = "backlog" | "todo" | "in-progress" | "testing" | "blocked" | "done";
+
+export const OPEN_STATUSES: readonly SliceStatus[] = ["backlog", "todo", "in-progress", "testing", "blocked"];
+
+export interface Slice {
+  id: string;
+  title: string;
+  status: SliceStatus;
+  epic: string | undefined;
+  size: string | undefined;
+  model: string | undefined;
+  blockedBy: string[];
+  blocker: string | undefined;
+  spec: string | undefined;
+  /** Raw value of the **Agent:** line. */
+  agent: string | undefined;
+  /** Project-relative path, forward slashes. */
+  file: string;
+}
+
+export interface ParsedSlice {
+  slice: Slice;
+  problems: string[];
+}
+
+/** `idle`: every open slice is in backlog, so nothing can start until someone plans it. */
+export type EpicState = "complete" | "blocked" | "testing-ready" | "ready" | "idle" | "waiting";
+
+export interface EpicStatus {
+  id: string;
+  name: string;
+  owns: string[];
+  state: EpicState;
+  ready: string[];
+  inProgress: string[];
+  testing: string[];
+  blocked: string[];
+  waiting: string[];
+  /** Strongest of haiku < sonnet < opus < fable among its ready slices, else "none". */
+  model: string;
+}
+
+export interface StatusJson {
+  version: 2;
+  counts: Record<SliceStatus, number>;
+  /** Todo slices whose blockers are all done. */
+  ready: string[];
+  inProgress: { id: string; agent: string | null }[];
+  /** `blocker` is "" when the line is missing. */
+  blocked: { id: string; blocker: string }[];
+  /** Domain-map order. */
+  epics: EpicStatus[];
+  /** No Epic line, or an epic not in the domain map. */
+  unowned: { ready: string[]; testing: string[] };
+  /** Largest set of epics with ready slices whose owned paths do not overlap, in table order. */
+  runTogether: string[];
+  /** Slice id to its `Model:` value, for ready slices that have one. */
+  models: Record<string, string>;
+  problems: string[];
+  /** statusDigest of the rest; /meto:cook uses it to detect a relayed copy that changed. */
+  digest: string;
+}

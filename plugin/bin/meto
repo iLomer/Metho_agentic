@@ -1,0 +1,20 @@
+#!/bin/sh
+# meto CLI shim for the plugin's skills and agents.
+# METO_CLI set: run that local build (for example dist/cli/index.js) before a release is published.
+# Otherwise: run the CLI version that matches this plugin through npx.
+if [ -n "$METO_CLI" ]; then
+  if [ ! -f "$METO_CLI" ]; then
+    echo "meto: METO_CLI points at a missing file: $METO_CLI" >&2
+    exit 1
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    echo "meto: node not found (needed for METO_CLI)" >&2
+    exit 127
+  fi
+  exec node "$METO_CLI" "$@"
+fi
+if ! command -v npx >/dev/null 2>&1; then
+  echo "meto: npx not found (needed for meto-cli@2.0.0)" >&2
+  exit 127
+fi
+exec npx --yes meto-cli@2.0.0 "$@"

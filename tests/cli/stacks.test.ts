@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   getStackDescription,
   getDefinitionOfDone,
-  getStarterEpics,
 } from "../../src/cli/stacks.js";
 
 describe("getStackDescription", () => {
@@ -97,76 +96,5 @@ describe("getDefinitionOfDone", () => {
     expect(result).toContain("No hardcoded dimensions");
     expect(result).toContain("`flutter test`");
     expect(result).toContain("Responsive across screen sizes");
-  });
-});
-
-describe("getStarterEpics", () => {
-  it("returns Python FastAPI epics with expected structure", () => {
-    const result = getStarterEpics("python-fastapi", "my-api");
-
-    expect(result).toContain("my-api");
-    expect(result).toContain("E1 -- Project Setup");
-    expect(result).toContain("FastAPI");
-    expect(result).toContain("virtual environment");
-    expect(result).toContain("E2 -- Database + Models");
-    expect(result).toContain("SQLAlchemy");
-    expect(result).toContain("migrations");
-    expect(result).toContain("E3 -- Core API Endpoints");
-    expect(result).toContain("E4 -- Deploy");
-    expect(result).toContain("Docker");
-    expect(result).toContain("Not started");
-    expect(result).toContain("To be sliced by @meto-pm");
-  });
-
-  it("returns Go epics with expected structure", () => {
-    const result = getStarterEpics("go", "my-service");
-
-    expect(result).toContain("my-service");
-    expect(result).toContain("E1 -- Project Setup");
-    expect(result).toContain("Go module");
-    expect(result).toContain("Makefile");
-    expect(result).toContain("E2 -- Core Service");
-    expect(result).toContain("E3 -- Testing + CI");
-    expect(result).toContain("golangci-lint");
-    expect(result).toContain("E4 -- Deploy");
-    expect(result).toContain("Docker");
-    expect(result).toContain("Not started");
-    expect(result).toContain("To be sliced by @meto-pm");
-  });
-
-  it("returns Vite + React epics with expected structure", () => {
-    const result = getStarterEpics("vite-react", "my-spa");
-
-    expect(result).toContain("my-spa");
-    expect(result).toContain("E1 -- Project Setup");
-    expect(result).toContain("Vite");
-    expect(result).toContain("React");
-    expect(result).toContain("Tailwind");
-    expect(result).toContain("React Router");
-    expect(result).toContain("E2 -- Core Feature");
-    expect(result).toContain("E3 -- Testing");
-    expect(result).toContain("Vitest");
-    expect(result).toContain("React Testing Library");
-    expect(result).toContain("E4 -- Deploy");
-    expect(result).toContain("static hosting");
-    expect(result).toContain("Not started");
-    expect(result).toContain("To be sliced by @meto-pm");
-  });
-
-  it("returns Flutter epics with expected structure", () => {
-    const result = getStarterEpics("flutter", "my-app");
-
-    expect(result).toContain("my-app");
-    expect(result).toContain("E1 -- Project Setup");
-    expect(result).toContain("Flutter");
-    expect(result).toContain("theme");
-    expect(result).toContain("E2 -- Navigation + Routing");
-    expect(result).toContain("GoRouter");
-    expect(result).toContain("E3 -- Core Feature");
-    expect(result).toContain("E4 -- App Store Prep");
-    expect(result).toContain("icons");
-    expect(result).toContain("splash");
-    expect(result).toContain("Not started");
-    expect(result).toContain("To be sliced by @meto-pm");
   });
 });

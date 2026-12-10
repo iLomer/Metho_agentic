@@ -1,473 +1,162 @@
-# Meto
+# meto
 
-> Lovable gives you an app. Meto gives you a project -- built the right way, your way.
+meto is a Claude Code plugin plus a small command-line tool. The plugin holds the method: skills, agents, a build workflow and two hooks. The CLI (`meto-cli`) sets a project up, shows its slices and moves meto 0.x projects to 2.0.
 
-Meto scaffolds structured software projects with built-in methodology. You describe what you want to build, and Meto bootstraps a project with AI-generated epics, a sliced backlog, agent definitions, product context, and coding conventions -- ready for your first Claude Code session.
+You plan with `/meto:grill`, `/meto:spec` and `/meto:slices`. You build with `/meto:cook`, which runs a tester on every slice. You ship with `/meto:pr` and learn with `/meto:retro`, which improves the files the agents read next time. Your project keeps only its own state, in `ai/`. meto never upgrades those files.
 
-![demo](https://raw.githubusercontent.com/iLomer/Metho_agentic/main/assets/demo.gif)
+This is meto 2.0. The commands below name the version, so `npx` runs 2.0 and not an older copy it has cached. Coming from meto 0.x? See [Upgrading from 0.x](#upgrading-from-0x).
 
----
+## Requirements
 
-## Quick Start
+- [Claude Code](https://claude.com/claude-code)
+- Node.js 20 or newer
+- git
+- The GitHub CLI (`gh`), only for `/meto:pr`
 
-```bash
-npx meto-cli init
-```
+## Install
 
-Answer a few questions, and Meto generates a fully structured repository in seconds -- with AI-powered content if Claude Code is installed.
-
-**Already have a project?** The audit installs Meto into it, one layer at a time, without overwriting anything you have:
-
-```bash
-cd your-existing-project
-npx meto-cli audit
-```
-
-**Scaffolded with an older Meto?** Bring its agents, `CLAUDE.md` sections, hooks and mod up to the current version:
+Run these two commands in your project folder, once per clone. Every person on the team runs them:
 
 ```bash
-npx meto-cli audit --upgrade
+claude plugin marketplace add iLomer/Metho_agentic
+claude plugin install meto@meto --scope project
 ```
 
----
-
-## How It Works
-
-Meto detects whether Claude Code is installed on your machine and offers two paths:
-
-**With Claude Code (AI-powered):**
-1. You answer 5 questions -- project name, description, target users, tech stack, output directory
-2. Choose your workflow mode -- **Sprint** (sequential) or **Swarm** (parallel epic agents)
-3. Select any MCP integrations to pre-configure for your project (GitHub, Sentry, PostgreSQL, Context7)
-4. Claude Code generates your product vision, problem statement, epics, and a sliced backlog with acceptance criteria
-5. Meto renders everything -- `.claude/settings.json` pre-configured with your stack's permission allowlist, `.mcp.json` generated if you selected integrations
-6. ccstatusline setup runs so your terminal shows session state
-
-**Without Claude Code (static):**
-1. You answer 10 questions -- the 5 above plus problem statement, success criteria, value proposition, out of scope, and code conventions
-2. Choose your workflow mode -- Sprint or Swarm
-3. Select any MCP integrations to pre-configure for your project (GitHub, Sentry, PostgreSQL, Context7)
-4. Meto renders your answers into the same structured project -- `.claude/settings.json` pre-configured with your stack's permission allowlist, `.mcp.json` generated if you selected integrations
-
-Both paths produce the same project structure. The AI path just fills in more content so you spend less time on setup and more time building.
-
-Use `--no-ai` to force the static path even when Claude Code is available.
-
----
-
-## Claude Tooling Setup
-
-Every scaffold (and every `meto-cli audit` install) sets up Claude Code features in the project itself, in `.claude/settings.json` and the agent definitions:
-
-| Feature | What it does |
-|---|---|
-| **Handoff on session start** | A `SessionStart` hook prints `ai/handoff/current.md` into every new session, so nobody has to remember to read it |
-| **Compaction focus** | A `PreCompact` hook tells the summary to keep the active slice, unmet criteria and uncommitted files |
-| **Project memory** | Every agent has `memory: project`, so Claude Code loads its `.claude/agent-memory/<agent>/MEMORY.md` by itself |
-| **Permission allowlist** | The commands your stack needs, in sprint and swarm mode alike |
-| **Stack rules** | `.claude/rules/stack.md` is scoped to your stack's file types, so Claude Code loads the rules when an agent reads or edits a matching file |
-| **Model routing** | Each slice can name a model; the mod launches the building agent on it |
-| **Skills** | `meto-rubric` for the tester and, in swarm mode, `meto-swarm-guide` -- procedures that load when needed instead of sitting in every prompt |
-| **`/meto-swarm` workflow** (swarm mode) | A script decides which epic agents run together, launches them, then the tester |
-| **Context7 MCP** (optional) | Up-to-date library documentation, written to the project's `.mcp.json` when you select it |
-| **ccstatusline** | A status line for your Claude Code terminal; the setup is interactive during `meto init` |
-
-`meto init` no longer writes to `~/.claude/settings.json`: Claude Code does not read MCP servers from that file, so the old Context7 and Sequential Thinking entries there never loaded and can be deleted.
-
----
-
-## Project MCP Integrations
-
-During `meto init`, you can pre-configure MCP servers scoped to your project. They go into a `.mcp.json` at your project root, so they activate only when Claude Code is opened inside that project.
-
-| Integration | MCP server | Env var required |
-|---|---|---|
-| **GitHub** | `@modelcontextprotocol/server-github` | `GITHUB_TOKEN` |
-| **Sentry** | `@modelcontextprotocol/server-sentry` | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` |
-| **PostgreSQL** | `@modelcontextprotocol/server-postgres` | `DATABASE_URL` |
-| **Context7** | `@upstash/context7-mcp` | none |
-
-Select one, many, or none -- you can always add more later by editing `.mcp.json` directly. Meto prints the required env var names at the end of `init` so you know exactly what to set.
-
----
-
-## Stack-Aware Permissions
-
-Every scaffolded project gets a `.claude/settings.json` pre-configured with a permission allowlist for the chosen tech stack. This means your agents can run `npm test`, `pytest`, `go build`, etc. without Claude Code prompting for approval on every command.
-
-| Stack | Pre-allowed commands |
-|---|---|
-| **Next.js / Vite / Node.js / React Native** | `npm run *`, `npx *`, `node *`, `npx tsc *`, `npx vitest *` |
-| **Python (FastAPI)** | `pytest *`, `pip *`, `python *`, `uv *`, `uvicorn *`, `alembic *` |
-| **Go** | `go test *`, `go build *`, `go run *`, `go fmt *`, `golangci-lint *` |
-| **Flutter** | `flutter test`, `flutter pub *`, `flutter build *`, `dart *`, `fvm *` |
-
-All stacks also include universal allows: `Read`, `Edit`, `Write`, `Glob`, `Grep`, and common shell commands (`git *`, `ls *`, `mkdir *`, etc.).
-
-Run `/fewer-permission-prompts` inside Claude Code anytime to extend the allowlist based on what your agents actually use.
-
----
-
-## Audit — For Existing Projects
-
-Already built a project before Meto? Run `meto-cli audit` to scan it against the methodology blueprint and fix what's missing — interactively, one layer at a time.
+Then set meto up in the project, once:
 
 ```bash
-cd your-existing-project
-npx meto-cli audit
+npx meto-cli@2.0.0 init
 ```
 
-The audit checks 4 layers, each gating the next:
+`init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
 
-```
-Layer 0 — Project Basics         ████████████ 100%
-  ✓ git repo  ✓ README  ✓ source code
+Then open Claude Code in the folder and start with `/meto:grill`.
 
-Layer 1 — Methodology            ██████░░░░░░  50%
-  ✓ CLAUDE.md
-  ✓ ai/context/product-vision.md
-  ✗ ai/tasks/ (no kanban board)
-    → Create board files? [y/n]
-  ✗ ai/workflows/ (no definition of done)
-    → Create definition-of-done.md? [y/n]
+## The loop
 
-Layer 2 — Agents                  not reached
-Layer 3 — Governance              not reached
-```
+- `/meto:grill`: an interview about your plan, in rounds of numbered questions, each with a recommended answer. Terms go to `ai/context/glossary.md` and decisions to `ai/context/decisions.md` as they settle.
+- `/meto:spec`: turns the conversation into a spec in `ai/specs/`. No more questions.
+- `/meto:slices`: breaks a spec, or any plan, into slices. You approve the breakdown before any file is written.
+- `/meto:cook`: builds the ready slices test-first, then the tester reviews each one.
+- `/meto:pr`: opens a pull request with a summary, the evidence and the merge risk. It shows you the title and body first and never merges.
+- `/meto:retro`: looks back at a session, a spec's slices or an epic, and proposes changes to the glossary, code standards, tester calibration, `CLAUDE.md`, agent memory or rules. It writes only what you approve.
 
-| Layer | What it checks |
-|---|---|
-| **Layer 0** | Git initialized, README exists, source code present |
-| **Layer 1** | CLAUDE.md, ai/ context files, kanban board, workflows |
-| **Layer 2** | Agent definitions (PM, developer, tester), agent memory, settings |
-| **Layer 3** | Governance: commit conventions, definition of done, code guidelines, project memory, agent cross-references |
+Each step also works alone. `/meto:slices` can slice a bug list, and `/meto:cook` builds whatever is ready.
 
-Each missing item offers a fix — create the file from Meto's templates, never overwriting existing content. Run it repeatedly to ratchet your project up one layer at a time.
+## Slices
 
-### Repairing and upgrading a project
+A slice is one small piece of work that runs through every layer. Each slice is one file in `ai/slices/`, named by its ID. Finished slices move to `ai/slices/done/`.
 
-The audit never overwrites a file, so a project scaffolded by an older Meto keeps its old agent definitions, and a swarm project drifts as epics and slices are added. `meto-cli repair` (also reached as `meto-cli audit --upgrade`) lists what it would change, then asks:
+The top of each file holds its state:
 
-| What | How it is upgraded |
-|---|---|
-| Agent definitions, the rubric template, the meto mod | Replaced by the current templates. Epic agents keep their epic id, name and domain |
-| Skills, the `/meto-swarm` workflow (swarm projects), `.claude/rules/stack.md` (known stacks) | Added when missing; skills and workflow are replaced when outdated. Existing stack rules are left alone |
-| `CLAUDE.md` | Meto's sections are re-rendered; your project name, vision, stack and code conventions are kept. Other edits you made to the file are not, so commit first |
-| `.claude/settings.json` | The session-start and compaction hooks are added. Your permissions, env and own hooks are kept |
-| Agent `MEMORY.md` files | Only the old checklist boilerplate is removed; what the agents wrote stays |
-| `session-checkpoint.md`, `ai/handoff/README.md`, `ai/rubric/README.md`, `swarm-workflow.md` | Removed -- replaced by the hooks and skills |
-
-| A missing board column, a missing `ai/swarm/domain-map.md` | Added |
-| Swarm: an epic in `epics.md` with no agent or no row in `SWARM_AWARENESS.md` | The agent and memory file are created, the row is added |
-| Swarm: an epic marked `complete` with slices in todo, in progress or in testing | Set back to `on-track` or `testing-ready` |
-| Swarm: an epic agent whose domain differs from `domain-map.md` | Re-rendered with the domain from the map |
-
-What only you can settle is reported and never written: an epic with slices to build and no domain, a slice tagged with an epic that does not exist, a slice ID in two columns.
-
-The slices on the board, context files, definition of done, code guidelines and a filled-in handoff are never touched. Running it again when everything is current changes nothing.
-
-- `meto-cli repair --check` writes nothing and exits 1 when something needs repair
-- `meto-cli repair --yes` applies without asking
-- `meto-cli repair --swarm` does only the swarm repairs; `/meto-swarm` runs it before every round
-- `meto-cli status` adds one line when repair has something to fix
-
-The audit also **auto-detects your tech stack** from `package.json`, `go.mod`, `pyproject.toml`, `pubspec.yaml`, or `Cargo.toml` to provide stack-specific templates.
-
----
-
-## Code Guidelines
-
-Every scaffolded project includes `ai/workflows/code-guidelines.md`:
-
-| Rule | Limit |
-|---|---|
-| Max file length | 300 lines |
-| Max function length | 50 lines |
-| Circular imports | Not allowed |
-| Debug output, commented-out code, hardcoded secrets | Not in commits |
-
-Stack-specific rules (e.g., "never call Supabase directly from components" for Next.js, "always check error returns" for Go) live in `.claude/rules/stack.md` with a `paths:` scope such as `**/*.py`. Claude Code loads them into whichever agent reads or edits a matching file, so they arrive when they apply and cost nothing otherwise. The developer agent follows the guidelines and pastes the check output into the task; the tester runs the project's lint, typecheck and test commands instead of re-checking by hand.
-
----
-
-## Stack Presets
-
-Choose from 7 built-in tech stacks, each with a tailored description, definition of done, and starter epics:
-
-| Stack | What you get |
-|---|---|
-| **Next.js + Supabase** | Full-stack web app with auth, database, and edge functions |
-| **React Native** | Cross-platform mobile app |
-| **Node.js CLI** | Command-line tool distributed via npm |
-| **Python (FastAPI)** | REST API with async support, auto-generated docs |
-| **Go** | Compiled backend service or CLI tool |
-| **Vite + React** | Client-side SPA with fast dev server |
-| **Flutter** | Cross-platform mobile and web app with Dart |
-| **Custom** | Describe your own stack |
-
-Each preset populates your tech-stack description, definition of done (with stack-specific checks), and starter epics so your backlog has real structure from day one.
-
----
-
-## What You Get
-
-**Sprint mode (default):**
-```
-your-project/
-├── .claude/
-│   ├── agents/
-│   │   ├── community-manager-agent.md
-│   │   ├── developer-agent.md
-│   │   ├── pm-agent.md
-│   │   └── tester-agent.md
-│   ├── agent-memory/
-│   │   ├── meto-community/MEMORY.md
-│   │   ├── meto-developer/MEMORY.md
-│   │   ├── meto-pm/MEMORY.md
-│   │   └── meto-tester/MEMORY.md
-│   ├── rules/stack.md            # stack rules, loaded for matching files
-│   ├── skills/
-│   │   ├── meto/                 # meto mod: board pane, guards, slice IDs, model routing
-│   │   └── meto-rubric/SKILL.md  # how the tester scores a slice
-│   └── settings.json             # hooks + stack-aware permission allowlist
-├── ai/
-│   ├── backlog/
-│   │   └── epics.md
-│   ├── context/
-│   │   ├── decisions.md
-│   │   ├── product-vision.md
-│   │   └── tech-stack.md
-│   ├── handoff/
-│   │   └── current.md             # session handoff artifact
-│   ├── rubric/
-│   │   ├── tester-rubric.md       # grading dimensions + thresholds
-│   │   └── tester-calibration-log.md
-│   ├── tasks/
-│   │   ├── tasks-backlog.md
-│   │   ├── tasks-done.md
-│   │   ├── tasks-in-progress.md
-│   │   ├── tasks-in-testing.md
-│   │   └── tasks-todo.md
-│   └── workflows/
-│       ├── code-guidelines.md
-│       ├── commit-conventions.md
-│       └── definition-of-done.md
-├── src/
-├── .gitignore
-├── .mcp.json                     # optional — generated if MCP integrations were selected
-└── CLAUDE.md
+```markdown
+# slice-012 — Signup form shows field errors inline
+**Status:** todo
+**Epic:** E2 | **Size:** S | **Model:** sonnet
+**Spec:** ai/specs/2026-12-01-signup.md
+**Blocked by:** slice-010, slice-011
+**Seams:** the signup form component; the signup API route
 ```
 
-**Swarm mode adds:**
-```
-├── .claude/
-│   ├── agents/
-│   │   ├── epic-agent-E1.md      # one per epic
-│   │   ├── epic-agent-E2.md
-│   │   └── ...
-│   ├── agent-memory/
-│   │   ├── meto-epic-E1/MEMORY.md # one per epic
-│   │   └── ...
-│   ├── skills/meto-swarm-guide/SKILL.md  # setting up and running a swarm
-│   └── workflows/meto-swarm.js   # the /meto-swarm workflow
-├── ai/
-│   └── swarm/
-│       ├── SWARM_AWARENESS.md     # live swarm state
-│       └── domain-map.md          # file ownership per epic
+- **Status:** `backlog` (parked), `todo` (ready to build), `in-progress`, `testing` or `blocked`. Moving a slice is a one-word edit.
+- **Epic:** the epic whose paths hold the slice's files. A slice without one goes to the developer agent.
+- **Size:** XS, S, M or L. Anything larger is split.
+- **Model:** the model the work needs, such as `sonnet`.
+- **Spec:** the spec the slice came from, if any.
+- **Blocked by:** the slices that must be done first, or `None`.
+- **Seams:** where the work is tested, agreed while planning, because a building agent cannot ask you.
+- **Agent:** written by the agent that builds the slice, with its start time.
+- **Blocker:** what stops the slice, only when its status is `blocked`.
+
+Slice IDs come from `meto-cli slice`. The prefix is per person, so teammates do not collide. It is saved in git config, not in the project:
+
+```bash
+git config meto.slicePrefix <yours>
 ```
 
-**What's inside:**
-- **CLAUDE.md** -- project instructions that Claude Code reads every session, pre-filled with your vision, stack, and conventions
-- **Kanban board** -- task pipeline (backlog, todo, in-progress, testing, done) ready for your first sprint
-- **4 agent definitions** -- PM, developer, tester, and community manager agents configured to follow your methodology from day one
-- **Agent memory** -- persistent memory files so agents retain context across sessions
-- **meto mod** -- `.claude/skills/meto/`, a Claude Code plugin loaded automatically: board pane (`/meto-board`), clash-free slice IDs (`/meto-slice`), guards against overlapping epic agents, out-of-domain edits and duplicate agent reports, plus swarm status, session info and a handoff reminder in the board pane — nothing added around the prompt. `meto-cli audit` installs it into existing projects
-- **Stack-aware permissions** -- `.claude/settings.json` pre-configured with the right permission allowlist for your tech stack
-- **Project MCP integrations** -- optional `.mcp.json` with GitHub, Sentry, or PostgreSQL servers ready to activate
-- **Product context** -- vision, tech stack, and decisions captured in structured files
-- **Code guidelines** -- file size limits, naming conventions, and stack-specific rules enforced by agents
-- **Epics and workflows** -- definition of done, commit conventions, code guidelines, and an epic backlog to plan against
-- **Agent Teams ready** -- four agents configured to work in parallel with file ownership boundaries
-- **Swarm mode** -- parallel epic agents with domain ownership, checkpoint rhythm, and a live status dashboard
+`/meto:slices` asks for your prefix the first time if it is not set.
 
----
+## Cook
 
-## Agents
+`/meto:cook` works in rounds. Each round it reads `meto-cli status --json` and then:
 
-Every scaffolded project comes with 4 pre-configured agents:
+1. Starts one `meto:epic` agent per epic that has ready slices. Epics run at the same time only when their paths in `ai/swarm/domain-map.md` do not overlap.
+2. Builds the ready slices that have no epic with `meto:developer`, one at a time.
+3. Runs `meto:tester` on the slices in testing. A pass moves the slice to `ai/slices/done/` and writes a score to `ai/rubric/`. A fail sets it back to `todo` with a `FAILED VALIDATION` note, and a fresh agent builds it in a later round.
 
-| Agent | Role | Can write code? |
-|---|---|---|
-| `@meto-pm` | Planning, backlog management, epic definition, task slicing | No -- planning files only |
-| `@meto-developer` | Code implementation -- picks tasks from todo, builds, tests | Yes |
-| `@meto-tester` | Validates completed work against acceptance criteria; scores it with the `meto-rubric` skill and runs `code-review` on L slices | No -- board and score files only |
-| `@meto-community` | Community engagement, user communication, market awareness | No -- drafts in `ai/community/` only |
+Cook skips `blocked` and `backlog` slices. It stops when nothing is left to build or test, or after 6 rounds by default. The agents commit their own work; cook commits nothing. Every agent returns before cook ends, so nothing is left running.
 
-The **community manager** understands the product and its market. It reads product context files, drafts Reddit posts, changelog summaries, and feature announcements, and surfaces user feedback themes back to `@meto-pm`. It never writes code or posts anything itself: everything is a draft in `ai/community/` for you to review. The meto mod enforces the "No" column for all three agents.
+An agent sets its slice to `in-progress` before it edits anything. If a run stops halfway, cook lists the slices still in progress the next time. When no agent is working one, set its `Status: todo` and run cook again.
 
-In **swarm mode**, additional `@meto-epic-[id]` agents are generated -- one per epic, each scoped to its own file domain.
+Arguments are optional: `/meto:cook dry-run E3 E5 maxRounds=6`. A dry run shows what would run and starts nothing.
 
----
+Running cook headless with `claude -p` needs a few extra flags. See "Headless runs" in [the cook guide](https://github.com/iLomer/Metho_agentic/blob/main/plugin/skills/meto-cook-guide/SKILL.md). The same guide says how to launch the agents by hand.
 
-## Mods
+## Agents and memory
 
-Every project ships with the **meto mod** in `.claude/skills/meto/` -- a Claude Code plugin that loads automatically in any session started in the project. It turns the methodology's rules into guards the agents can't skip, and puts the board one command away. It switches itself off in folders without `ai/tasks/`.
+- `meto:developer` builds slices that have no epic, one at a time, test-first.
+- `meto:epic` builds one epic's slices and edits only that epic's paths. If a slice needs a file outside them, it marks the slice `blocked` and moves on.
+- `meto:tester` reviews every slice, whatever its size. It runs the checks fresh, tests the acceptance criteria and scores the slice. It never fixes code.
 
-**Commands**
+No agent waits for another. Each takes its slices, does the work and returns.
+
+Each agent keeps notes in `.claude/agent-memory/` (`meto-developer/`, `meto-tester/`, `meto-epic-<ID>/`). It reads its folder when it starts, adds what it learned before it returns, and commits that folder.
+
+The handoff is `ai/handoff/current.md`. The main session overwrites it before a session ends, and `/meto:pr` and `/meto:retro` write it too. When a session starts, the plugin prints a short primer and the start of the handoff. Claude Code shows only about 2 KB of that, so about 1 KB of the handoff fits. Put what matters most first; the session is told to read the file for the rest.
+
+## CLI reference
+
+Run any command with `npx meto-cli@2.0.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
 
 | Command | What it does |
 |---|---|
-| `/meto-board` | Opens the board in a side pane: session (model, context used, cost, git user, branch and changes, tokens), column counts, swarm status, in progress, testing, next up, and a handoff reminder when one is due |
-| `/meto-slice [count] [prefix]` | Reserves the next free slice IDs, checked against the local board and `origin`, e.g. `/meto-slice 2 Lom_Slice` → `Lom_Slice-0044, Lom_Slice-0045` |
+| `meto-cli init [dir] [--name N] [--stack S] [--yes]` | Sets meto up in the folder. Never overwrites files. Stacks: `nextjs-supabase`, `react-native`, `nodejs-cli`, `python-fastapi`, `go`, `vite-react`, `flutter`, `custom`. `--yes` uses the folder name and `custom` without asking. |
+| `meto-cli status [--json]` | Shows the slices: counts, ready, in progress, blocked, testing, the epics that can run together, and problems. `--json` is for scripts and for cook. |
+| `meto-cli slice [count] [--prefix P]` | Reserves the next slice IDs (1 to 50, default 1). It checks `ai/slices/`, `ai/slices/done/` and `origin`. `--prefix` saves your prefix to git config. Without one it uses `slice`. |
+| `meto-cli migrate [--check] [--yes]` | Moves a meto 0.x project to 2.0. `--check` only lists the changes. `--yes` applies them without asking. |
+| `meto-cli --help`, `--version` | Shows help, or the installed version. |
 
-**Guards** -- each refuses the tool call and tells the agent why:
+## Upgrading from 0.x
 
-| Guard | Refuses |
-|---|---|
-| Overlap | An epic agent whose epic is already running, whose files overlap a running epic's in `ai/swarm/domain-map.md`, or whose next slice needs work still in progress. No fixed agent cap -- independent epics all run |
-| Domain | An epic agent's Edit/Write outside the paths its epic owns or shares (the board, handoff and its own memory are always allowed) |
-| Model routing | Not a refusal: a `@meto-developer` or epic agent launch with no model named is started on the model its next slice asks for |
-| Role | A PM, tester or community agent's Edit/Write outside its own files -- they plan, validate and draft, and never touch source code |
-| One report | A meto agent's `SendMessage` -- its final answer is its report, so nothing reaches the lead twice |
+Run `migrate` before or after the plugin install commands; the order does not matter. `migrate` adds meto's permissions and the plugin settings on its first run even when the plugin is already installed.
 
-**Settings** (`/config` → meto):
-
-| Setting | Default | What it does |
-|---|---|---|
-| `idPrefix` | `slice` | Prefix for `/meto-slice`. Give each person their own (`Lom_Slice`) so two people never take the same ID |
-| `swarmBand` | off | Adds a one-line swarm status row above the prompt |
-| `leadEdits` | `refuse` | Swarm projects: what happens when the main session edits a file inside an epic's domain. `refuse` sends the change to `/meto-swarm`, `warn` lets it through with a reminder, `allow` says nothing |
-
-The mod adds nothing around the prompt by default. Existing projects get it with `npx meto-cli audit` (Layer 2), which never overwrites files you have; `npx meto-cli audit --upgrade` replaces an older copy of the mod with the current one. To turn it off, delete `.claude/skills/meto/`.
-
-> Domain-map tip: an epic can't own a folder that contains another epic's file -- list files instead, or the overlap guard will keep those two epics from running together.
-
----
-
-## Workflow Modes
-
-### Sprint (default)
-
-One task at a time, sequential. The developer agent picks from the top of the todo list, implements, tests, done. Simple and controlled.
-
-Tasks can declare optional `needs` dependencies in their definition (e.g. `**Needs:** slice-010, slice-011`). Run `meto-cli ready` to surface only the tasks whose dependencies are fully satisfied — no more manually reasoning about ordering in a long backlog.
-
-### Swarm
-
-Multiple epic agents run in parallel, each scoped to its own domain (files/directories). Every 3 tasks, agents write a checkpoint to `SWARM_AWARENESS.md`. You stay in control with:
+First look at what would change. This writes nothing:
 
 ```bash
-npx meto-cli status
+npx meto-cli@2.0.0 migrate --check
 ```
 
-This reads `SWARM_AWARENESS.md` and prints a formatted dashboard -- epic progress, tasks done, blockers, and acceptance criteria at a glance.
+Then run it. It lists the changes again and asks before it applies them:
 
-**How swarm works:**
-1. `@meto-pm` slices epics and assigns domains in `domain-map.md`
-2. Each epic gets its own agent (`@meto-epic-E1`, `@meto-epic-E2`, etc.)
-3. Run `/meto-swarm` in Claude Code. The workflow script reads the state with `meto-cli status --json` and decides in code, from the domain map, which epics share no files and can run together
-4. It launches those epic agents in parallel, each on the model its slices ask for
-5. When an epic's todo is empty it becomes `testing-ready`, and the workflow runs `@meto-tester` on it -- one epic at a time (M/L tasks; XS/S are self-validated)
-6. Failed slices go back to todo and are picked up on the next round, until every epic is `complete` or nothing more can run
-7. The result lists what was built and tested, which epics were held back and why, and any file an agent changed outside its domain
+```bash
+npx meto-cli@2.0.0 migrate
+```
 
-Ask for a dry run (`{ "dryRun": true }`) to see the plan without launching anything; `{ "epics": ["E1"] }` limits the run and `{ "maxRounds": 3 }` caps the rounds. Workflows need a paid Claude plan; without them, launch `@meto-epic-[id]` and `@meto-tester` by hand as the `meto-swarm-guide` skill describes, and the mod's overlap guard refuses a launch that collides.
+What happens:
 
-The mod's guards apply to agents the main session launches. Agents started by a workflow are outside them, which is why the workflow does its own overlap check and reports out-of-domain files.
+- Every task on the 0.x board becomes a slice file with the same status. Open ones go to `ai/slices/`, done ones to `ai/slices/done/`. `Depends on` and `Needs` become `Blocked by`. The original text is kept below the header.
+- These move to `ai/archive/meto-0.x/`, never deleted: the column files from `ai/tasks/`, `epics.md`, `SWARM_AWARENESS.md`, the 0.x meto agents, the `.claude/rules/` files that carry the `<!-- agent: meto-` marker, the 0.x meto skills and the swarm workflow. Archived code files get `.txt` added, so lint, tests and type checks skip them.
+- `ai/workflows/code-guidelines.md` is renamed to `code-standards.md`.
+- `.claude/settings.json` gets the plugin, its marketplace and meto's permissions. The 0.x handoff and compaction hooks and the Agent Teams setting are removed. Your permissions, env and own hooks stay. A second run keeps the plugin settings you changed.
+- Nothing else changes: decisions, agent memory, the handoff, rubric scores, the domain map, workflows, `CLAUDE.md`, your own agents and skills, and the community agent stay where they are.
 
-Best for projects with multiple independent epics where parallelism speeds things up.
+Read the notes `migrate` prints. They tell you what to do by hand:
 
----
+- **Rule files.** Archived agent and rule files may hold your own project rules, such as build commands or things never to do. 2.0 agents do not read the archive. Copy what you still need into a rule file such as `.claude/rules/project.md`.
+- **CLAUDE.md.** `migrate` never edits it. It lists the sections 0.x wrote. Read each one before you remove it, and keep any project rules in it.
+- **gitleaks.** If a gitleaks ignore file names files under `ai/tasks/`, those findings come back from the new paths. Run gitleaks after migrating and add the new fingerprints.
+- **Slice prefix.** It lists the prefixes in use. Each person sets their own with `git config meto.slicePrefix`.
 
-## Model Routing
+Agent and command names change: `@meto-developer` becomes `@meto:developer`, `@meto-tester` becomes `@meto:tester`, and the epic agents become `@meto:epic`. Planning moves to `/meto:grill`, `/meto:spec` and `/meto:slices`, and building to `/meto:cook`. `migrate` prints the full list and the plugin install commands.
 
-Not every slice needs the same model. A task block can carry a `Model` line, and `CLAUDE.md` has a routing table `@meto-pm` follows when slicing:
+`migrate` does not commit: check `git status` and commit the result. Until you migrate, the 2.0 CLI hands `status` and the other 0.x commands to meto 0.x and prints a line suggesting `migrate`.
 
-| Work | Model |
-|---|---|
-| Database schema, migrations, auth, access rules, payments | `opus` |
-| Feature code | `sonnet` |
-| Copy, labels, config values, docs | `haiku` |
+## Credits
 
-The table is yours to edit (`fable` is accepted too). The mod reads the board when the developer or an epic agent is launched and starts it on that model: the developer gets the model of the top slice it can start, an epic agent the most capable model its epic's slices ask for. A slice without the line runs on the agent's default, `sonnet`. The `/meto-swarm` workflow applies the same rule.
+Several skills are vendored from Matt Pocock's [mattpocock/skills](https://github.com/mattpocock/skills) (MIT) and adapted to meto's files. [plugin/VENDORED.md](https://github.com/iLomer/Metho_agentic/blob/main/plugin/VENDORED.md) lists each one, its upstream commit and what changed.
 
----
-
-## Context & Sessions
-
-Meto leaves context management to Claude Code, which compacts long sessions on its own, and makes sure the project state survives it:
-
-- **Handoff:** a `SessionStart` hook loads `ai/handoff/current.md` into every new session
-- **Compaction:** a `PreCompact` hook tells the summary to keep the active slice, unmet criteria and uncommitted files
-- **Memory:** each agent's `MEMORY.md` persists across sessions and is loaded for it
-
-Each agent has a memory file in `.claude/agent-memory/` that Claude Code loads into it automatically (`memory: project`) and that the agent keeps current. Every session ends with the main session writing `ai/handoff/current.md` once (subagents report in their final reply) — a short snapshot of the active slice, what was finished, blockers, and the single next action. Git history preserves the full audit trail of handoffs.
-
-**Board compaction:** On long-running projects, `tasks-done.md` accumulates closed task definitions and starts adding noise to agent context. Run `meto-cli compact` to replace each closed task with a 2–3 sentence Claude Haiku summary — same information, a fraction of the tokens. Use `--dry-run` to preview before writing, and `--min-tasks=N` to skip compaction on short projects (default threshold: 20 tasks).
-
----
-
-## Agent Teams
-
-Agent Teams is a Claude Code feature where multiple AI agents work in parallel on the same codebase, each with a specialized role.
-
-Meto scaffolds projects ready for Agent Teams out of the box:
-
-- **Four pre-configured agents** (Sprint) or **per-epic agents** (Swarm) -- all with file ownership boundaries
-- **Feature enabled automatically** -- `.claude/settings.json` sets the experimental flag so Agent Teams works immediately
-
-**To activate:** start `claude` in your project, then say:
-
-> Sprint: "Create an agent team with @meto-pm for planning, @meto-developer for building, @meto-tester for validation, and @meto-community for community engagement"
-
-> Swarm: "Launch @meto-epic-E1 to work on Epic 1"
-
----
-
-## Next Steps
-
-1. `cd your-project`
-2. Open the project in your editor
-3. Start a Claude Code session and call `@meto-pm` to populate your backlog
-4. **Sprint:** spawn an agent team with @meto-pm, @meto-developer, @meto-tester, and @meto-community
-5. **Swarm:** run `/meto-swarm` to launch the epic agents and the tester, and `npx meto-cli status` to monitor
-6. Pick your first task and start building
-
----
-
-## Prerequisites
-
-| Requirement | Version | Notes |
-|---|---|---|
-| Node.js | >= 18 | Required to run the CLI |
-| git | any | Recommended -- Meto initializes a repository if git is available |
-| Claude Code | latest | Optional -- enables AI-powered generation. Without it, Meto uses static prompts |
-
----
-
-## CLI Reference
-
-| Command | Description |
-|---|---|
-| `meto-cli init` | Scaffold a new structured project (AI-powered if Claude Code is detected) |
-| `meto-cli init --no-ai` | Scaffold using static prompts only, skip AI generation |
-| `meto-cli init --dry-run` | Preview the generated file tree without writing to disk |
-| `meto-cli audit` | Install Meto into an existing project: scan it against the methodology blueprint and fix gaps interactively |
-| `meto-cli repair` | Check Meto's files in a project and repair them: bring them up to the installed version and put the swarm files back in step with the board (`--check`, `--yes`, `--swarm`) |
-| `meto-cli audit --upgrade` | The same as `meto-cli repair` |
-| `meto-cli audit --rubric` | Check the last 5 completed slices for rubric scores and passing tests |
-| `meto-cli doctor` | Check methodology health of the current project |
-| `meto-cli status` | Show swarm progress dashboard (reads SWARM_AWARENESS.md) |
-| `meto-cli status --json` | Print the swarm state as JSON: per epic its status, owned paths, slice counts, open dependencies and model |
-| `meto-cli compact` | Summarise closed tasks in `tasks-done.md` using Claude Haiku to shrink agent context load |
-| `meto-cli compact --dry-run` | Preview which tasks would be compacted without writing to disk or calling the API |
-| `meto-cli compact --min-tasks=N` | Skip compaction when `tasks-done.md` has fewer than N tasks (default: 20) |
-| `meto-cli ready` | List tasks in `tasks-todo.md` whose `needs` dependencies are all satisfied — safe to start now |
-| `meto-cli --help` | Show available commands and options |
-| `meto-cli --version` | Show the installed version |
-
----
+`/meto:pr` comes from Matt Pocock's `pr` skill. Its menu of visuals for the summary comes from [Dex Horthy](https://github.com/dexhorthy)'s `show-me` skill (HumanLayer). See [plugin/skills/pr/CREDITS.md](https://github.com/iLomer/Metho_agentic/blob/main/plugin/skills/pr/CREDITS.md).
 
 ## License
 
-MIT
+MIT. See [LICENSE](https://github.com/iLomer/Metho_agentic/blob/main/LICENSE).

@@ -1,0 +1,31 @@
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { INSTALL_COMMANDS } from "../src/cli/plugin-ref.js";
+
+const read = (rel: string): string => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
+
+const pkg = JSON.parse(read("package.json")) as { version: string };
+const readme = read("README.md");
+const changelog = read("CHANGELOG.md");
+
+describe("README", () => {
+  it("README shows the plugin install commands", () => {
+    for (const c of INSTALL_COMMANDS) expect(readme).toContain(c);
+  });
+  it("README names every CLI command", () => {
+    for (const c of ["init", "status", "slice", "migrate"]) expect(readme).toMatch(new RegExp(`meto-cli(@\\S+)? ${c}`));
+  });
+  it("README pins npx to the package version", () => {
+    for (const m of readme.matchAll(/npx meto-cli@(\S+)/g)) expect(m[1]).toBe(pkg.version);
+  });
+  it("README has no 0.x commands", () => {
+    for (const t of ["meto-cli audit", "meto-cli repair", "/meto-swarm", "@meto-pm", "tasks-todo.md"]) expect(readme).not.toContain(t);
+  });
+});
+
+describe("CHANGELOG", () => {
+  it("CHANGELOG starts with the package version", () => {
+    expect(changelog).toMatch(new RegExp(`## \\[${pkg.version.replace(/\./g, "\\.")}\\] - \\d{4}-\\d{2}-\\d{2}`));
+    expect(changelog.indexOf(`## [${pkg.version}]`)).toBeLessThan(changelog.indexOf("## [0.25.0]"));
+  });
+});
