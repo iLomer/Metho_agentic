@@ -197,7 +197,8 @@ describe("runInit", () => {
     expect(code).toBe(0);
     const stdout = out.join("");
     for (const line of INSTALL_COMMANDS) expect(stdout).toContain(line);
-    expect(stdout).toContain("/meto:grill");
+    expect(stdout).toContain("open Claude Code in this folder and describe the work you want done");
+    expect(stdout).not.toContain("/meto:grill");
     expect(await read("CLAUDE.md")).toMatch(/^# demo/);
   });
 

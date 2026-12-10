@@ -133,7 +133,8 @@ describe("meto-cli binary", () => {
     expect(run.stdout).toContain("init");
     expect(run.stdout).toContain("status [--json]");
     expect(run.stdout).toContain("slice [count] [--prefix P]");
-    expect(run.stdout).toContain("/meto:grill");
+    expect(run.stdout).toContain("describe the work you want done");
+    expect(run.stdout).not.toContain("/meto:grill");
   });
 
   it("an unknown command prints the help on stderr", { timeout: TEST_TIMEOUT }, () => {

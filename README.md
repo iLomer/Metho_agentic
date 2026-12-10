@@ -30,7 +30,7 @@ npx meto-cli@2.0.1 init
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
 
-Then open Claude Code in the folder and start with `/meto:grill`.
+Then open Claude Code in the folder and describe the work you want done.
 
 ## The loop
 

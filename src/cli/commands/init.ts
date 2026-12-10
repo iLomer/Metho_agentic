@@ -195,7 +195,7 @@ function summary(result: InitResult): string {
     "Next:",
     "  Run once per clone:",
     ...INSTALL_COMMANDS.map((c) => `    ${c}`),
-    "  Then open Claude Code in this folder and start with /meto:grill",
+    "  Then open Claude Code in this folder and describe the work you want done",
   );
   return lines.join("\n") + "\n";
 }

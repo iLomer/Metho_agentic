@@ -28,7 +28,7 @@ Options:
   --help, -h      Show this help
   --version, -v   Show the installed version
 
-Plan and build in Claude Code with the meto plugin: start with /meto:grill.
+Plan and build in Claude Code with the meto plugin: open it in your project and describe the work you want done.
 `;
 
 async function readVersion(): Promise<string> {

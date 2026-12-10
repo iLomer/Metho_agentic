@@ -18,6 +18,10 @@ describe("README", () => {
   it("README pins npx to the package version", () => {
     for (const m of readme.matchAll(/npx meto-cli@(\S+)/g)) expect(m[1]).toBe(pkg.version);
   });
+  it("README getting-started line says to describe the work", () => {
+    expect(readme).toContain("Then open Claude Code in the folder and describe the work you want done.");
+    expect(readme).not.toContain("start with `/meto:grill`");
+  });
   it("README has no 0.x commands", () => {
     for (const t of ["meto-cli audit", "meto-cli repair", "/meto-swarm", "@meto-pm", "tasks-todo.md"]) expect(readme).not.toContain(t);
   });

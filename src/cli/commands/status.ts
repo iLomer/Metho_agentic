@@ -5,7 +5,7 @@ import { readSlices } from "../slices/read.js";
 import { buildStatus } from "../slices/state.js";
 import type { StatusJson } from "../slices/types.js";
 
-const EMPTY_MESSAGE = "No slices yet. Plan work with /meto:grill, /meto:spec and /meto:slices in Claude Code.";
+const EMPTY_MESSAGE = "No slices yet. Open Claude Code and describe the work you want done.";
 
 async function readDomains(root: string): Promise<Domain[]> {
   try {

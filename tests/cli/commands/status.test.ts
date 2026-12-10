@@ -121,7 +121,7 @@ describe("status command", () => {
   it("prints the empty message when there are no slices", async () => {
     expect(await runStatus([], root)).toBe(0);
     expect(out.join("")).toBe(
-      "No slices yet. Plan work with /meto:grill, /meto:spec and /meto:slices in Claude Code.\n",
+      "No slices yet. Open Claude Code and describe the work you want done.\n",
     );
   });
 
