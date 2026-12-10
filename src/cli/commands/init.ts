@@ -19,7 +19,13 @@ export interface InitOptions {
 export interface InitResult {
   written: string[];
   skipped: string[];
-  settings: "created" | "merged" | "invalid";
+  settings: "created" | "merged" | "unchanged" | "invalid";
+  /** Why settings.json is invalid; set only then. */
+  settingsError?: string;
+  /** Paths meto could not handle and left as they are. */
+  invalid: string[];
+  /** Why `git init` could not run; set only then. */
+  gitProblem?: string;
 }
 
 const SETTINGS_PATH = ".claude/settings.json";
@@ -72,7 +78,7 @@ async function writeNew(path: string, content: string): Promise<boolean> {
 }
 
 /** Creates or merges `.claude/settings.json`; an unparseable file is left as it is. */
-async function writeSettings(dir: string, stack: TechStack): Promise<InitResult["settings"]> {
+async function writeSettings(dir: string, stack: TechStack): Promise<{ state: InitResult["settings"]; error?: string }> {
   const path = join(dir, SETTINGS_PATH);
   let existing: string | undefined;
   try {
@@ -84,23 +90,33 @@ async function writeSettings(dir: string, stack: TechStack): Promise<InitResult[
   try {
     content = buildSettings(stack, existing);
   } catch (error) {
-    if (error instanceof SettingsParseError) return "invalid";
+    if (error instanceof SettingsParseError) return { state: "invalid", error: error.message };
     throw error;
   }
+  if (existing !== undefined && content === existing) return { state: "unchanged" };
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content, "utf8");
-  return existing === undefined ? "created" : "merged";
+  return { state: existing === undefined ? "created" : "merged" };
 }
 
-/** `git init` unless dir already lies inside a work tree. Never commits. */
-async function ensureGitRepo(dir: string): Promise<void> {
+/** `git init` unless dir already lies inside a work tree. Never commits. Returns the cause when git could not run. */
+async function ensureGitRepo(dir: string): Promise<string | undefined> {
   try {
-    if ((await runGit(["rev-parse", "--is-inside-work-tree"], dir)) === "true") return;
+    if ((await runGit(["rev-parse", "--is-inside-work-tree"], dir)) === "true") return undefined;
   } catch {
     // not a work tree
   }
-  await runGit(["init"], dir);
+  try {
+    await runGit(["init"], dir);
+    return undefined;
+  } catch (error) {
+    const message = (error as Error).message;
+    return /ENOENT/.test(message) ? "git not found" : message;
+  }
 }
+
+const gitWarning = (cause: string): string =>
+  `warning: could not run git init (${cause}). meto's agents commit their work: install git if needed and run \`git init\` in this folder before building.\n`;
 
 /** Writes the 2.0 project skeleton into dir. Existing files are never overwritten, except that settings.json is merged. */
 export async function initProject(dir: string, opts: InitOptions, templatesDir = DEFAULT_TEMPLATES): Promise<InitResult> {
@@ -121,15 +137,17 @@ export async function initProject(dir: string, opts: InitOptions, templatesDir =
   }
 
   const settings = await writeSettings(dir, opts.stack);
-  (settings === "invalid" ? skipped : written).push(SETTINGS_PATH);
+  const invalid: string[] = [];
+  if (settings.state === "invalid") invalid.push(SETTINGS_PATH);
+  else (settings.state === "unchanged" ? skipped : written).push(SETTINGS_PATH);
 
   const rules = generateStackRules(opts.stack);
   if (rules !== undefined) {
     (await writeNew(join(dir, STACK_RULES_PATH), rules) ? written : skipped).push(STACK_RULES_PATH);
   }
 
-  await ensureGitRepo(dir);
-  return { written, skipped, settings };
+  const gitProblem = await ensureGitRepo(dir);
+  return { written, skipped, settings: settings.state, settingsError: settings.error, invalid, gitProblem };
 }
 
 interface InitArgs {
@@ -143,14 +161,15 @@ function parseArgs(args: string[]): InitArgs | string {
   const parsed: InitArgs = { yes: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--yes") parsed.yes = true;
+    if (arg === "--yes" || arg === "-y") parsed.yes = true;
     else if (arg === "--name" || arg === "--stack") {
       const value = args[++i];
       if (value === undefined || value.startsWith("--")) return `${arg} needs a value`;
       if (arg === "--name") parsed.name = value;
       else parsed.stack = value;
-    } else if (parsed.dir === undefined && !arg.startsWith("--")) parsed.dir = arg;
-    else return `unknown option: ${arg}`;
+    } else if (arg.startsWith("-")) return `unknown option: ${arg}`;
+    else if (parsed.dir === undefined) parsed.dir = arg;
+    else return `init takes one folder; extra argument: ${arg}`;
   }
   return parsed;
 }
@@ -190,12 +209,15 @@ function summary(result: InitResult): string {
   const lines: string[] = [];
   if (result.written.length > 0) lines.push("Written:", ...result.written.map((f) => `  ${f}`));
   if (result.skipped.length > 0) lines.push("Skipped (already there):", ...result.skipped.map((f) => `  ${f}`));
+  if (result.invalid.length > 0) {
+    lines.push("Invalid (left unchanged):", ...result.invalid.map((f) => `  ${f}${result.settingsError ? ` (${result.settingsError})` : ""}`));
+  }
   lines.push(
     "",
     "Next:",
     "  Run once per clone:",
     ...INSTALL_COMMANDS.map((c) => `    ${c}`),
-    "  Then open Claude Code in this folder and start with /meto:grill",
+    "  Then open Claude Code in this folder and describe the work you want done",
   );
   return lines.join("\n") + "\n";
 }
@@ -207,6 +229,10 @@ export async function runInit(args: string[], cwd: string, isInteractive: () => 
   const parsed = parseArgs(args);
   if (typeof parsed === "string") {
     process.stderr.write(parsed + "\n");
+    return 1;
+  }
+  if (parsed.name !== undefined && parsed.name.trim() === "") {
+    process.stderr.write("the project name cannot be empty\n");
     return 1;
   }
   if (parsed.stack !== undefined && !isStack(parsed.stack)) {
@@ -238,9 +264,10 @@ export async function runInit(args: string[], cwd: string, isInteractive: () => 
   }
   if (result.settings === "invalid") {
     process.stderr.write(
-      `${SETTINGS_PATH} is not valid JSON and was left unchanged. Fix it and run meto-cli init again to enable the meto plugin.\n`,
+      `${SETTINGS_PATH} is invalid and was left unchanged: ${result.settingsError ?? "it cannot be merged"}. Fix it and run meto-cli init again to enable the meto plugin.\n`,
     );
   }
+  if (result.gitProblem !== undefined) process.stderr.write(gitWarning(result.gitProblem));
   process.stdout.write(summary(result));
   return 0;
 }

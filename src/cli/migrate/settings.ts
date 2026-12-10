@@ -1,5 +1,5 @@
 /** Moves a 0.x `.claude/settings.json` to the plugin. */
-import { addMetoPermissions, addMetoPlugin, SettingsParseError } from "../scaffold/claude-settings.js";
+import { addMetoPermissions, addMetoPlugin, checkSettingsShape, parseSettings } from "../scaffold/claude-settings.js";
 
 /**
  * The hooks 0.x `init` wrote, matched by the full command string: the two of
@@ -68,14 +68,8 @@ function removeOldHooks(settings: Json, changes: string[]): void {
  * JSON object.
  */
 export function migrateSettings(existing: string, opts: { firstMigrate: boolean }): { content: string; changes: string[] } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(existing.replace(/^\uFEFF/, ""));
-  } catch (err) {
-    throw new SettingsParseError(`settings.json is not valid JSON: ${(err as Error).message}`);
-  }
-  if (!isObject(parsed)) throw new SettingsParseError("settings.json is not a JSON object");
-  const settings = parsed;
+  const settings = parseSettings(existing);
+  if (opts.firstMigrate) checkSettingsShape(settings);
   const changes: string[] = [];
 
   removeOldHooks(settings, changes);

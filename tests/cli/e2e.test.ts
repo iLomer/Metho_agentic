@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,6 +39,16 @@ afterEach(async () => {
 });
 
 describe("meto-cli binary", () => {
+  for (const args of [["init", "--help"], ["status", "--help"], ["slice", "-h"], ["migrate", "--help"]]) {
+    it(`${args.join(" ")} prints the help and writes nothing`, () => {
+      const run = meto(args, dir);
+      expect(run.code).toBe(0);
+      expect(run.stdout).toContain("Usage: meto-cli <command>");
+      expect(run.stderr).toBe("");
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  }
+
   it("init, status --json and slice work in a fresh folder", { timeout: TEST_TIMEOUT }, async () => {
     const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
     expect(init.stderr).toBe("");
@@ -74,7 +84,16 @@ describe("meto-cli binary", () => {
     expect(slice.stdout).toContain("T-0001, T-0002");
   });
 
-  it("audit is removed", { timeout: TEST_TIMEOUT }, () => {
+  it("status from a subfolder of a fresh init finds the project", { timeout: TEST_TIMEOUT }, async () => {
+    const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
+    expect(init.code).toBe(0);
+    await mkdir(join(dir, "src/deep"), { recursive: true });
+    const status = meto(["status"], join(dir, "src/deep"));
+    expect(status.code).toBe(0);
+    expect(status.stdout).toBe("No slices yet. Open Claude Code and describe the work you want done.\n");
+  });
+
+  it("audit is removed",{ timeout: TEST_TIMEOUT }, () => {
     const run = meto(["audit"], dir);
     expect(run.code).toBe(1);
     expect(run.stderr).toContain(REMOVED_COMMANDS.audit);
@@ -112,7 +131,7 @@ describe("meto-cli binary", () => {
   });
 
   it("init without a terminal needs --name and --stack, or --yes", { timeout: TEST_TIMEOUT }, async () => {
-    for (const args of [["init", "--name", "a"], ["init", "-y"]]) {
+    for (const args of [["init", "--name", "a"], ["init", "--stack", "go"]]) {
       const run = meto(args, dir);
       expect(run.code).toBe(1);
       expect(run.stderr).toContain("meto: pass --name and --stack, or --yes");
@@ -124,7 +143,7 @@ describe("meto-cli binary", () => {
   it("--version prints the package version", { timeout: TEST_TIMEOUT }, () => {
     const run = meto(["--version"], dir);
     expect(run.code).toBe(0);
-    expect(run.stdout.trim()).toBe("2.0.1");
+    expect(run.stdout.trim()).toBe("2.0.2");
   });
 
   it("--help lists the three commands", { timeout: TEST_TIMEOUT }, () => {
@@ -133,7 +152,21 @@ describe("meto-cli binary", () => {
     expect(run.stdout).toContain("init");
     expect(run.stdout).toContain("status [--json]");
     expect(run.stdout).toContain("slice [count] [--prefix P]");
-    expect(run.stdout).toContain("/meto:grill");
+    expect(run.stdout).toContain("describe the work you want done");
+    expect(run.stdout).not.toContain("/meto:grill");
+  });
+
+  it("an unknown command given --help is still an unknown command", { timeout: TEST_TIMEOUT }, () => {
+    const run = meto(["bogus", "--help"], dir);
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain("unknown command: bogus");
+    expect(run.stdout).toBe("");
+  });
+
+  it("--help names -y next to --yes", { timeout: TEST_TIMEOUT }, () => {
+    const run = meto(["--help"], dir);
+    expect(run.stdout).toContain("init [folder] [--name N] [--stack S] [--yes, -y]");
+    expect(run.stdout).toContain("migrate [--check] [--yes, -y]");
   });
 
   it("an unknown command prints the help on stderr", { timeout: TEST_TIMEOUT }, () => {
@@ -166,6 +199,6 @@ describe("meto-cli binary", () => {
   });
 
   it("--help lists migrate", { timeout: TEST_TIMEOUT }, () => {
-    expect(meto(["--help"], dir).stdout).toContain("migrate [--check] [--yes]    Move a meto 0.x project to 2.0");
+    expect(meto(["--help"], dir).stdout).toMatch(/migrate \[--check\] \[--yes, -y\]\s+Move a meto 0.x project to 2.0/);
   });
 });

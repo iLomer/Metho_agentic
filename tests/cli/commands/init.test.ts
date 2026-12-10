@@ -143,10 +143,44 @@ describe("initProject", () => {
 
     expect(result.settings).toBe("invalid");
     expect(await read(".claude/settings.json")).toBe("{ not json");
-    expect(result.skipped).toEqual([".claude/settings.json"]);
+    expect(result.invalid).toEqual([".claude/settings.json"]);
+    expect(result.skipped).not.toContain(".claude/settings.json");
+    expect(result.written).not.toContain(".claude/settings.json");
     expect(result.written).toContain(".claude/rules/stack.md");
     expect(result.written).toHaveLength((await listFiles(TEMPLATES)).length + 1);
   });
+
+  it("leaves settings.json byte-identical on a second init, also when reformatted", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    const reformatted = JSON.stringify(JSON.parse(await read(".claude/settings.json")), null, 4);
+    await writeFile(join(dir, ".claude/settings.json"), reformatted);
+
+    const result = await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+
+    expect(result.settings).toBe("unchanged");
+    expect(result.written).not.toContain(".claude/settings.json");
+    expect(await read(".claude/settings.json")).toBe(reformatted);
+  });
+
+  for (const [label, bad, key] of [
+    ["permissions.allow a string", { permissions: { allow: "Read" } }, "permissions.allow"],
+    ["enabledPlugins an array", { enabledPlugins: [] }, "enabledPlugins"],
+  ] as const) {
+    it(`reports settings.json invalid with ${label} and leaves it alone`, async () => {
+      await mkdir(join(dir, ".claude"), { recursive: true });
+      const text = JSON.stringify(bad);
+      await writeFile(join(dir, ".claude/settings.json"), text);
+
+      const code = await runInit(["--name", "demo", "--stack", "go", "--yes"], dir);
+
+      expect(code).toBe(0);
+      expect(await read(".claude/settings.json")).toBe(text);
+      expect(err.join("")).toContain(key);
+      const stdout = out.join("");
+      expect(stdout).toContain("Invalid (left unchanged):");
+      expect(stdout.split("Skipped (already there):")[1] ?? "").not.toContain(".claude/settings.json");
+    });
+  }
 
   it("writes no stack rules for a custom stack", async () => {
     const result = await initProject(dir, { name: "demo", stack: "custom", customStack: "Elixir + Phoenix" }, TEMPLATES);
@@ -154,6 +188,23 @@ describe("initProject", () => {
     expect(result.skipped).not.toContain(".claude/rules/stack.md");
     expect(existsSync(join(dir, ".claude/rules/stack.md"))).toBe(false);
     expect(await read("CLAUDE.md")).toContain("Elixir + Phoenix");
+  });
+
+  it("writes CLAUDE.md with one Stack heading for a preset stack", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    const claude = await read("CLAUDE.md");
+    expect(claude.split(/\r?\n/).filter((l) => l.startsWith("## Stack"))).toEqual(["## Stack Overview"]);
+    expect(claude).not.toMatch(/^## Stack\s*$/m);
+    const techStack = await read("ai/context/tech-stack.md");
+    expect(techStack).toContain("## Stack Overview");
+    expect(techStack).toContain("Key Decisions");
+  });
+
+  it("writes CLAUDE.md with Custom Stack and no bare Stack heading for a custom stack", async () => {
+    await initProject(dir, { name: "demo", stack: "custom", customStack: "Elixir + Phoenix" }, TEMPLATES);
+    const claude = await read("CLAUDE.md");
+    expect(claude).toContain("## Custom Stack");
+    expect(claude).not.toMatch(/^## Stack\s*$/m);
   });
 
   it("writes no 0.x board, agent, swarm-awareness or agent-teams references", async () => {
@@ -183,6 +234,27 @@ describe("initProject", () => {
     expect(status.problems).toEqual([]);
   });
 
+  it("domain map says /meto:slices fills in the epics, and epic-less slices run one at a time", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    const map = await read("ai/swarm/domain-map.md");
+    const section = map.split(/\r?\n## /).find((s) => s.startsWith("Epic Domains")) ?? "";
+    expect(section).toContain("/meto:slices");
+    expect(section).toContain("one at a time");
+    expect(section).not.toContain("once the epics are confirmed");
+  });
+
+  it("lists an epic-less todo slice as ready on a fresh project", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    await writeFile(
+      join(dir, "ai", "slices", "Demo_Slice-0001.md"),
+      "# Demo_Slice-0001 — Thing\n**Status:** todo\n**Size:** XS | **Model:** sonnet\n**Blocked by:** None\n\n## What to build\nx\n",
+    );
+    const status = await readStatus(dir);
+    expect(status.problems).toEqual([]);
+    expect(status.epics).toEqual([]);
+    expect(JSON.stringify(status)).toContain("Demo_Slice-0001");
+  });
+
   it("does not run git init inside an existing work tree", async () => {
     await runGit(["init"], dir);
     const target = join(dir, "sub");
@@ -197,8 +269,43 @@ describe("runInit", () => {
     expect(code).toBe(0);
     const stdout = out.join("");
     for (const line of INSTALL_COMMANDS) expect(stdout).toContain(line);
-    expect(stdout).toContain("/meto:grill");
+    expect(stdout).toContain("open Claude Code in this folder and describe the work you want done");
+    expect(stdout).not.toContain("/meto:grill");
     expect(await read("CLAUDE.md")).toMatch(/^# demo/);
+  });
+
+  describe("git", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("writes everything, warns on stderr and exits 0 when git is unavailable", async () => {
+      // On Windows PATH and Path are one variable: stub it once so it is restored.
+      vi.stubEnv(process.platform === "win32" ? "Path" : "PATH", "");
+      const code = await runInit(["--name", "demo", "--stack", "go", "--yes"], dir);
+      expect(code).toBe(0);
+      expect(await read("CLAUDE.md")).toMatch(/^# demo/);
+      expect(existsSync(join(dir, "ai/slices/done/.gitkeep"))).toBe(true);
+      expect(out.join("")).toContain("Written:");
+      expect(existsSync(join(dir, ".git"))).toBe(false);
+      const stderr = err.join("");
+      expect(stderr).toContain("git not found");
+      expect(stderr).toContain("git init");
+      expect(stderr).toContain("commit");
+    });
+
+    it("prints no warning when git works, and makes a new folder a repo", async () => {
+      expect(await runInit(["--name", "demo", "--stack", "go", "--yes"], dir)).toBe(0);
+      expect(err.join("")).toBe("");
+      expect(existsSync(join(dir, ".git"))).toBe(true);
+    });
+
+    it("prints no warning and makes no nested repo inside an existing repo", async () => {
+      await runGit(["init"], dir);
+      expect(await runInit(["sub", "--name", "sub", "--stack", "go", "--yes"], dir)).toBe(0);
+      expect(err.join("")).toBe("");
+      expect(existsSync(join(dir, "sub/.git"))).toBe(false);
+    });
   });
 
   it("rejects an unknown stack and lists the valid ones", async () => {
@@ -217,6 +324,34 @@ describe("runInit", () => {
     expect(code).toBe(0);
     expect(await readFile(join(target, "CLAUDE.md"), "utf8")).toMatch(/^# my-app/);
     expect(existsSync(join(target, ".claude/rules/stack.md"))).toBe(false);
+  });
+
+  it("accepts -y like --yes", async () => {
+    const target = join(dir, "short");
+    expect(await runInit(["short", "-y"], dir)).toBe(0);
+    expect(await readFile(join(target, "CLAUDE.md"), "utf8")).toMatch(/^# short/);
+  });
+
+  for (const name of ["", "   "]) {
+    it(`rejects --name ${JSON.stringify(name)} and writes nothing`, async () => {
+      expect(await runInit(["--name", name, "--stack", "go", "--yes"], dir)).toBe(1);
+      expect(err.join("")).toContain("name cannot be empty");
+      expect(await readdir(dir)).toEqual([]);
+    });
+  }
+
+  it("names the extra folder argument", async () => {
+    expect(await runInit(["one", "two"], dir)).toBe(1);
+    const stderr = err.join("");
+    expect(stderr).toContain("init takes one folder");
+    expect(stderr).toContain("two");
+    expect(stderr).not.toContain("unknown option");
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it("still reports a truly unknown option", async () => {
+    expect(await runInit(["--bogus"], dir)).toBe(1);
+    expect(err.join("")).toContain("unknown option: --bogus");
   });
 
   it("reports an invalid settings.json on stderr and still exits 0", async () => {

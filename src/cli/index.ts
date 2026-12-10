@@ -16,19 +16,23 @@ import {
 // dist/cli/index.js -> package root is ../../
 const PACKAGE_JSON = new URL("../../package.json", import.meta.url);
 
+const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate"];
+
 const HELP = `Usage: meto-cli <command> [options]
 
 Commands:
-  init                         Set meto up in this folder (never overwrites files)
+  init [folder] [--name N] [--stack S] [--yes, -y]
+                               Set meto up in this folder (never overwrites files)
   status [--json]              Show the slices: ready, in progress, blocked
   slice [count] [--prefix P]   Reserve the next slice IDs
-  migrate [--check] [--yes]    Move a meto 0.x project to 2.0
+  migrate [--check] [--yes, -y]
+                               Move a meto 0.x project to 2.0
 
 Options:
   --help, -h      Show this help
   --version, -v   Show the installed version
 
-Plan and build in Claude Code with the meto plugin: start with /meto:grill.
+Plan and build in Claude Code with the meto plugin: open it in your project and describe the work you want done.
 `;
 
 async function readVersion(): Promise<string> {
@@ -45,6 +49,11 @@ async function main(argv: string[]): Promise<number> {
   }
   if (command === "--version" || command === "-v") {
     process.stdout.write((await readVersion()) + "\n");
+    return 0;
+  }
+
+  if (COMMANDS.includes(command) && (args.includes("--help") || args.includes("-h"))) {
+    process.stdout.write(HELP);
     return 0;
   }
 

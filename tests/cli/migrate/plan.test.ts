@@ -414,6 +414,13 @@ describe("planMigration on a project that is partly there", () => {
     expect(plan.problems.some((p) => p.startsWith(".claude/settings.json: not valid JSON"))).toBe(true);
   });
 
+  it("reports settings.json whose permissions.allow is not an array and leaves it alone", async () => {
+    await writeFile(join(root, ".claude/settings.json"), JSON.stringify({ permissions: { allow: "Read" } }));
+    const plan = await planMigration(root);
+    expect(plan.settings).toBeUndefined();
+    expect(plan.problems.some((p) => p.startsWith(".claude/settings.json:") && p.includes("permissions.allow"))).toBe(true);
+  });
+
   it("needs nothing for a folder with no 0.x columns and migrated settings", async () => {
     const dir = join(base, "migrated");
     await mkdir(join(dir, ".claude"), { recursive: true });

@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { EventEmitter } from "node:events";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +30,14 @@ describe("isLegacyProject", () => {
     await mkdir(join(d, "ai", "tasks"), { recursive: true });
     await writeFile(join(d, "ai", "tasks", "tasks-todo.md"), "x");
     expect(await isLegacyProject(d)).toBe(true);
+  });
+  it("is true from a subfolder of a git repo holding a 0.x project", async () => {
+    const d = await tmp();
+    execFileSync("git", ["init", "-q"], { cwd: d });
+    await mkdir(join(d, "ai", "tasks"), { recursive: true });
+    await mkdir(join(d, "src", "deep"), { recursive: true });
+    await writeFile(join(d, "ai", "tasks", "tasks-todo.md"), "x");
+    expect(await isLegacyProject(join(d, "src", "deep"))).toBe(true);
   });
   it("is false when ai/slices exists too", async () => {
     const d = await tmp();

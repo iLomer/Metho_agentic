@@ -105,6 +105,30 @@ describe("buildSettings", () => {
     expect(() => buildSettings("go", "{ not json")).toThrow(SettingsParseError);
   });
 
+  it("merges a file with a byte-order mark", () => {
+    const s = JSON.parse(buildSettings("go", "﻿" + JSON.stringify({ model: "opus" })));
+    expect(s.model).toBe("opus");
+    expect(s.enabledPlugins["meto@meto"]).toBe(true);
+  });
+
+  it("throws SettingsParseError naming a key of the wrong type", () => {
+    const cases: [unknown, string][] = [
+      [{ permissions: [] }, "permissions"],
+      [{ permissions: { allow: "x" } }, "permissions.allow"],
+      [{ enabledPlugins: [] }, "enabledPlugins"],
+      [{ extraKnownMarketplaces: "x" }, "extraKnownMarketplaces"],
+    ];
+    for (const [bad, key] of cases) {
+      expect(() => buildSettings("go", JSON.stringify(bad))).toThrow(new RegExp(`"${key}"`));
+    }
+  });
+
+  it("returns existing text as it is when nothing needs adding", () => {
+    const first = buildSettings("go");
+    const reformatted = JSON.stringify(JSON.parse(first), null, 4);
+    expect(buildSettings("go", reformatted)).toBe(reformatted);
+  });
+
   it("throws SettingsParseError on JSON that is not an object", () => {
     for (const bad of ["[]", '"x"', "null", "5"]) {
       expect(() => buildSettings("go", bad)).toThrow(SettingsParseError);

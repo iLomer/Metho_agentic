@@ -2,6 +2,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { createRequire } from "node:module";
+import { findProjectRoot } from "./project-root.js";
 
 // dist/cli/legacy.js -> package root is ../../ (same file index.ts reads for --version)
 const { version: VERSION } = createRequire(import.meta.url)("../../package.json") as { version: string };
@@ -43,8 +44,9 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-export async function isLegacyProject(root: string): Promise<boolean> {
+export async function isLegacyProject(cwd: string): Promise<boolean> {
   try {
+    const root = await findProjectRoot(cwd);
     const hasTasks = await exists(join(root, "ai", "tasks", "tasks-todo.md"));
     if (!hasTasks) return false;
     return !(await exists(join(root, "ai", "slices")));

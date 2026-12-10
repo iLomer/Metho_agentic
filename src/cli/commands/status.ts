@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { findProjectRoot } from "../project-root.js";
 import { parseDomainMap, type Domain } from "../slices/domains.js";
 import { readSlices } from "../slices/read.js";
 import { buildStatus } from "../slices/state.js";
 import type { StatusJson } from "../slices/types.js";
 
-const EMPTY_MESSAGE = "No slices yet. Plan work with /meto:grill, /meto:spec and /meto:slices in Claude Code.";
+const EMPTY_MESSAGE = "No slices yet. Open Claude Code and describe the work you want done.";
 
 async function readDomains(root: string): Promise<Domain[]> {
   try {
@@ -48,7 +49,7 @@ export function formatStatus(status: StatusJson): string {
   return lines.join("\n");
 }
 
-export async function runStatus(args: string[], root: string): Promise<number> {
+export async function runStatus(args: string[], cwd: string): Promise<number> {
   let json = false;
   for (const arg of args) {
     if (arg === "--json") json = true;
@@ -57,6 +58,7 @@ export async function runStatus(args: string[], root: string): Promise<number> {
       return 1;
     }
   }
+  const root = await findProjectRoot(cwd);
   const status = await readStatus(root);
   if (json) {
     process.stdout.write(JSON.stringify(status, null, 2) + "\n");

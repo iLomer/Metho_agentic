@@ -21,8 +21,8 @@ exit /b 127
 :npx
 where npx >nul 2>nul
 if errorlevel 1 goto nonpx
-npx --yes meto-cli@2.0.1 %*
+npx --yes meto-cli@2.0.2 %*
 exit /b %ERRORLEVEL%
 :nonpx
->&2 echo meto: npx not found (needed for meto-cli@2.0.1)
+>&2 echo meto: npx not found (needed for meto-cli@2.0.2)
 exit /b 127

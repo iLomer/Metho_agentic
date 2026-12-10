@@ -41,6 +41,11 @@ afterEach(async () => {
 const same = async (rel: string) => expect(await readFile(join(root, rel))).toEqual(await readFile(join(FIXTURE, rel)));
 
 describe("runMigrate", () => {
+  it("-y applies like --yes", async () => {
+    expect(await runMigrate(["-y"], root, piped)).toBe(0);
+    expect(text()).toContain("Migrated.");
+  });
+
   it("--check prints the change list and writes nothing", async () => {
     const before = await treeHash(root);
     expect(await runMigrate(["--check"], root, piped)).toBe(0);

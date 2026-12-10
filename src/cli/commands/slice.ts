@@ -1,6 +1,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { gitEnv, runGit } from "../git.js";
+import { findProjectRoot } from "../project-root.js";
 
 const PREFIX_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 const RESERVED_FILE = "meto-slice-reserved.json";
@@ -120,7 +121,7 @@ export async function reserveSliceIds(
   return { ids, checkedOrigin: remote !== undefined };
 }
 
-export async function runSlice(args: string[], root: string): Promise<number> {
+export async function runSlice(args: string[], cwd: string): Promise<number> {
   let countArg: string | undefined;
   let prefixArg: string | undefined;
   for (let i = 0; i < args.length; i++) {
@@ -144,6 +145,7 @@ export async function runSlice(args: string[], root: string): Promise<number> {
     return 1;
   }
 
+  const root = await findProjectRoot(cwd);
   const inGit = (await gitDir(root)) !== undefined;
   let prefix = prefixArg;
   if (inGit) {
