@@ -110,6 +110,15 @@ describe("runSlice", () => {
     expect(out.join("")).toBe("slice-008\n");
   });
 
+  it("reserves against the project's ai/slices when run from a subfolder", async () => {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    await mkdir(join(root, "ai/slices"), { recursive: true });
+    await mkdir(join(root, "src/deep"), { recursive: true });
+    await writeFile(join(root, "ai/slices/slice-007.md"), "x");
+    expect(await runSlice(["1"], join(root, "src/deep"))).toBe(0);
+    expect(out.join("")).toBe("slice-008\n");
+  });
+
   it("shares reservations between worktrees of one repo", async () => {
     const main = join(root, "main");
     const wt = join(root, "wt");

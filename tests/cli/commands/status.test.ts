@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatStatus, readStatus, runStatus } from "../../../src/cli/commands/status.js";
@@ -123,6 +124,39 @@ describe("status command", () => {
     expect(out.join("")).toBe(
       "No slices yet. Open Claude Code and describe the work you want done.\n",
     );
+  });
+
+  describe("from a subfolder", () => {
+    const git = (cwd: string) => execFileSync("git", ["init", "-q"], { cwd });
+
+    it("reports the slices of the project above the current folder", async () => {
+      git(root);
+      await project();
+      await mkdir(join(root, "src/deep"), { recursive: true });
+      expect(await runStatus(["--json"], join(root, "src/deep"))).toBe(0);
+      expect(JSON.parse(out.join("")).counts.todo).toBe(2);
+    });
+
+    it("finds a project that lives in a subfolder of the repo, but not from a sibling", async () => {
+      git(root);
+      const app = join(root, "packages/app");
+      await mkdir(join(app, "ai/slices"), { recursive: true });
+      await mkdir(join(app, "src"), { recursive: true });
+      await mkdir(join(root, "packages/other"), { recursive: true });
+      await writeFile(join(app, "ai/slices/slice-001.md"), slice("slice-001", "todo"));
+      expect(await runStatus(["--json"], join(app, "src"))).toBe(0);
+      expect(JSON.parse(out.join("")).counts.todo).toBe(1);
+      out.length = 0;
+      expect(await runStatus(["--json"], join(root, "packages/other"))).toBe(0);
+      expect(JSON.parse(out.join("")).counts.todo).toBe(0);
+    });
+
+    it("does not search upward without git", async () => {
+      await project();
+      await mkdir(join(root, "src"), { recursive: true });
+      expect(await runStatus(["--json"], join(root, "src"))).toBe(0);
+      expect(JSON.parse(out.join("")).counts.todo).toBe(0);
+    });
   });
 
   it("returns 0 with problems and rejects unknown flags", async () => {

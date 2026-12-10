@@ -84,7 +84,16 @@ describe("meto-cli binary", () => {
     expect(slice.stdout).toContain("T-0001, T-0002");
   });
 
-  it("audit is removed", { timeout: TEST_TIMEOUT }, () => {
+  it("status from a subfolder of a fresh init finds the project", { timeout: TEST_TIMEOUT }, async () => {
+    const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
+    expect(init.code).toBe(0);
+    await mkdir(join(dir, "src/deep"), { recursive: true });
+    const status = meto(["status"], join(dir, "src/deep"));
+    expect(status.code).toBe(0);
+    expect(status.stdout).toBe("No slices yet. Open Claude Code and describe the work you want done.\n");
+  });
+
+  it("audit is removed",{ timeout: TEST_TIMEOUT }, () => {
     const run = meto(["audit"], dir);
     expect(run.code).toBe(1);
     expect(run.stderr).toContain(REMOVED_COMMANDS.audit);
