@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `init` now tells a new user to describe the work to Claude, instead of pointing at `/meto:grill`.
 - The `CLAUDE.md` that `init` writes has one `## Stack` heading, not two.
-- `init` accepts `-y` as a short form of `--yes`, reports an empty project name and extra folder arguments as errors, and every command answers `--help`.
+- `init` and `migrate` accept `-y` as a short form of `--yes` (the help lists it). `init` reports an empty project name and extra folder arguments as errors, and every command answers `--help`.
 - `init` rewrites `.claude/settings.json` only when it has something to add. A `settings.json` with the wrong shape is reported and left alone.
 - `init` in a folder without git (or where `git init` fails) still writes everything, warns, and exits 0.
 - `status`, `slice` and the 0.x check find the project from a subfolder.

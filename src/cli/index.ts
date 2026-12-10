@@ -16,13 +16,17 @@ import {
 // dist/cli/index.js -> package root is ../../
 const PACKAGE_JSON = new URL("../../package.json", import.meta.url);
 
+const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate"];
+
 const HELP = `Usage: meto-cli <command> [options]
 
 Commands:
-  init                         Set meto up in this folder (never overwrites files)
+  init [folder] [--name N] [--stack S] [--yes, -y]
+                               Set meto up in this folder (never overwrites files)
   status [--json]              Show the slices: ready, in progress, blocked
   slice [count] [--prefix P]   Reserve the next slice IDs
-  migrate [--check] [--yes]    Move a meto 0.x project to 2.0
+  migrate [--check] [--yes, -y]
+                               Move a meto 0.x project to 2.0
 
 Options:
   --help, -h      Show this help
@@ -48,7 +52,7 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
 
-  if (args.includes("--help") || args.includes("-h")) {
+  if (COMMANDS.includes(command) && (args.includes("--help") || args.includes("-h"))) {
     process.stdout.write(HELP);
     return 0;
   }

@@ -156,6 +156,19 @@ describe("meto-cli binary", () => {
     expect(run.stdout).not.toContain("/meto:grill");
   });
 
+  it("an unknown command given --help is still an unknown command", { timeout: TEST_TIMEOUT }, () => {
+    const run = meto(["bogus", "--help"], dir);
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain("unknown command: bogus");
+    expect(run.stdout).toBe("");
+  });
+
+  it("--help names -y next to --yes", { timeout: TEST_TIMEOUT }, () => {
+    const run = meto(["--help"], dir);
+    expect(run.stdout).toContain("init [folder] [--name N] [--stack S] [--yes, -y]");
+    expect(run.stdout).toContain("migrate [--check] [--yes, -y]");
+  });
+
   it("an unknown command prints the help on stderr", { timeout: TEST_TIMEOUT }, () => {
     const run = meto(["bogus"], dir);
     expect(run.code).toBe(1);
@@ -186,6 +199,6 @@ describe("meto-cli binary", () => {
   });
 
   it("--help lists migrate", { timeout: TEST_TIMEOUT }, () => {
-    expect(meto(["--help"], dir).stdout).toContain("migrate [--check] [--yes]    Move a meto 0.x project to 2.0");
+    expect(meto(["--help"], dir).stdout).toMatch(/migrate \[--check\] \[--yes, -y\]\s+Move a meto 0.x project to 2.0/);
   });
 });
