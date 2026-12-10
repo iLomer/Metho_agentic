@@ -1,7 +1,6 @@
 ---
 name: grill
-description: Interview me about a plan, feature or request until nothing is open, keeping the glossary and decisions up to date as we go. Step 1 of the meto loop.
-disable-model-invocation: true
+description: Interview the user about a plan, feature or request until nothing is open, keeping the glossary and decisions up to date as you go. Step 1 of the meto loop. Use when the user brings new work that leaves decisions open (a new feature, a change in behaviour, a vague request) or asks to be grilled. Not for a small, clear fix.
 ---
 
 <!-- Vendored from mattpocock/skills (MIT) skills/engineering/grill-with-docs at 1fffdf0c54d934d4cde43044cdf7477ec5284dfd, taken 2026-12-10. Adapted: names meto's files (`ai/context/glossary.md`, `ai/context/decisions.md`), spells out what the two skills do together and when it ends, and points on to `/meto:spec` -->
@@ -15,4 +14,4 @@ This works the same on day one ("plan the product") and for an ad-hoc request.
 
 ## Ending
 
-The grill ends when nothing is open and the user confirms. Say what was settled (terms added, decisions recorded) in a few lines, then suggest `/meto:spec` as the next step.
+The grill ends when nothing is open and the user confirms. Say what was settled (terms added, decisions recorded) in a few lines, then go on to `meto:spec` yourself (call the Skill tool) unless the user stops you.

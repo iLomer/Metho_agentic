@@ -25,7 +25,7 @@ claude plugin install meto@meto --scope project
 Then set meto up in the project, once:
 
 ```bash
-npx meto-cli@2.0.0 init
+npx meto-cli@2.0.1 init
 ```
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
@@ -40,6 +40,8 @@ Then open Claude Code in the folder and start with `/meto:grill`.
 - `/meto:cook`: builds the ready slices test-first, then the tester reviews each one.
 - `/meto:pr`: opens a pull request with a summary, the evidence and the merge risk. It shows you the title and body first and never merges.
 - `/meto:retro`: looks back at a session, a spec's slices or an epic, and proposes changes to the glossary, code standards, tester calibration, `CLAUDE.md`, agent memory or rules. It writes only what you approve.
+
+You do not have to type these. When you bring work, Claude picks the path and says which in one line, so you can redirect it: a small, clear fix it does at once, test-first; work with open questions starts `meto:grill`, which goes on to `meto:spec` and `meto:slices`; clear work in several pieces goes straight to `meto:slices`. It offers `/meto:cook` rather than starting it, because cook launches agents. `/meto:pr` and `/meto:retro` run only when you ask.
 
 Each step also works alone. `/meto:slices` can slice a bug list, and `/meto:cook` builds whatever is ready.
 
@@ -102,11 +104,11 @@ No agent waits for another. Each takes its slices, does the work and returns.
 
 Each agent keeps notes in `.claude/agent-memory/` (`meto-developer/`, `meto-tester/`, `meto-epic-<ID>/`). It reads its folder when it starts, adds what it learned before it returns, and commits that folder.
 
-The handoff is `ai/handoff/current.md`. The main session overwrites it before a session ends, and `/meto:pr` and `/meto:retro` write it too. When a session starts, the plugin prints a short primer and the start of the handoff. Claude Code shows only about 2 KB of that, so about 1 KB of the handoff fits. Put what matters most first; the session is told to read the file for the rest.
+The handoff is `ai/handoff/current.md`. The main session overwrites it before a session ends, and `/meto:pr` and `/meto:retro` write it too. When a session starts, the plugin prints a short primer and the start of the handoff. Claude Code shows only about 2 KB of that, so about 800 bytes of the handoff fit. Put what matters most first; the session is told to read the file for the rest.
 
 ## CLI reference
 
-Run any command with `npx meto-cli@2.0.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
+Run any command with `npx meto-cli@2.0.1 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
 
 | Command | What it does |
 |---|---|
@@ -123,13 +125,13 @@ Run `migrate` before or after the plugin install commands; the order does not ma
 First look at what would change. This writes nothing:
 
 ```bash
-npx meto-cli@2.0.0 migrate --check
+npx meto-cli@2.0.1 migrate --check
 ```
 
 Then run it. It lists the changes again and asks before it applies them:
 
 ```bash
-npx meto-cli@2.0.0 migrate
+npx meto-cli@2.0.1 migrate
 ```
 
 What happens:

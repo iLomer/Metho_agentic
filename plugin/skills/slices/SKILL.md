@@ -1,7 +1,6 @@
 ---
 name: slices
-description: Break a spec, or any plan in the conversation, into slice files in ai/slices/, after you approve the breakdown. Step 3 of the meto loop.
-disable-model-invocation: true
+description: Break a spec, or any plan in the conversation, into slice files in ai/slices/, after the user approves the breakdown. Step 3 of the meto loop. Use after a spec is written, or when the user brings several pieces of work at once (a bug list, a set of changes) for agents to build and the tester to check.
 ---
 
 <!-- Vendored from mattpocock/skills (MIT) skills/engineering/to-tickets at 1fffdf0c54d934d4cde43044cdf7477ec5284dfd, taken 2026-12-10. Adapted: break down anything larger than L; suggests `/meto:cook` at the end; writes meto slice files in `ai/slices/` with IDs reserved by `meto slice` instead of publishing to a tracker; adds the Status, Spec, Seams and Epic lines and the epic lookup in `ai/swarm/domain-map.md`; ends with `meto status` -->

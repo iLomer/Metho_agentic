@@ -124,7 +124,7 @@ describe("meto-cli binary", () => {
   it("--version prints the package version", { timeout: TEST_TIMEOUT }, () => {
     const run = meto(["--version"], dir);
     expect(run.code).toBe(0);
-    expect(run.stdout.trim()).toBe("2.0.0");
+    expect(run.stdout.trim()).toBe("2.0.1");
   });
 
   it("--help lists the three commands", { timeout: TEST_TIMEOUT }, () => {

@@ -49,6 +49,13 @@ describe("session-start", () => {
     expect(stdout.slice(0, at).trimEnd().split("\n").length).toBeLessThanOrEqual(25);
   });
 
+  it("the primer tells Claude to pick the path for new work", () => {
+    project();
+    const { stdout } = run("session-start.mjs");
+    expect(stdout).toContain("- New work: pick the path yourself and say it in one line.");
+    expect(stdout).toContain("Open questions: start meto:grill");
+  });
+
   it("prints nothing outside a meto 2 project", () => {
     const { status, stdout } = run("session-start.mjs");
     expect(status).toBe(0);
