@@ -15,7 +15,7 @@ Which files each epic owns. /meto:cook runs epics together only when their paths
 
 ## Epic Domains
 
-*(Filled in with the user once the epics are confirmed)*
+/meto:slices fills this table in with the user the first time the work needs epics. Until then every slice has no epic, and the developer agent builds them one at a time. The E1 and E2 rows below are placeholders, not epics.
 
 | Epic ID | Epic Name | Owns | Shared With |
 |---|---|---|---|

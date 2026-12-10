@@ -234,6 +234,27 @@ describe("initProject", () => {
     expect(status.problems).toEqual([]);
   });
 
+  it("domain map says /meto:slices fills in the epics, and epic-less slices run one at a time", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    const map = await read("ai/swarm/domain-map.md");
+    const section = map.split(/\r?\n## /).find((s) => s.startsWith("Epic Domains")) ?? "";
+    expect(section).toContain("/meto:slices");
+    expect(section).toContain("one at a time");
+    expect(section).not.toContain("once the epics are confirmed");
+  });
+
+  it("lists an epic-less todo slice as ready on a fresh project", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    await writeFile(
+      join(dir, "ai", "slices", "Demo_Slice-0001.md"),
+      "# Demo_Slice-0001 — Thing\n**Status:** todo\n**Size:** XS | **Model:** sonnet\n**Blocked by:** None\n\n## What to build\nx\n",
+    );
+    const status = await readStatus(dir);
+    expect(status.problems).toEqual([]);
+    expect(status.epics).toEqual([]);
+    expect(JSON.stringify(status)).toContain("Demo_Slice-0001");
+  });
+
   it("does not run git init inside an existing work tree", async () => {
     await runGit(["init"], dir);
     const target = join(dir, "sub");
