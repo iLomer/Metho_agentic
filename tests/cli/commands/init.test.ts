@@ -143,10 +143,44 @@ describe("initProject", () => {
 
     expect(result.settings).toBe("invalid");
     expect(await read(".claude/settings.json")).toBe("{ not json");
-    expect(result.skipped).toEqual([".claude/settings.json"]);
+    expect(result.invalid).toEqual([".claude/settings.json"]);
+    expect(result.skipped).not.toContain(".claude/settings.json");
+    expect(result.written).not.toContain(".claude/settings.json");
     expect(result.written).toContain(".claude/rules/stack.md");
     expect(result.written).toHaveLength((await listFiles(TEMPLATES)).length + 1);
   });
+
+  it("leaves settings.json byte-identical on a second init, also when reformatted", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    const reformatted = JSON.stringify(JSON.parse(await read(".claude/settings.json")), null, 4);
+    await writeFile(join(dir, ".claude/settings.json"), reformatted);
+
+    const result = await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+
+    expect(result.settings).toBe("unchanged");
+    expect(result.written).not.toContain(".claude/settings.json");
+    expect(await read(".claude/settings.json")).toBe(reformatted);
+  });
+
+  for (const [label, bad, key] of [
+    ["permissions.allow a string", { permissions: { allow: "Read" } }, "permissions.allow"],
+    ["enabledPlugins an array", { enabledPlugins: [] }, "enabledPlugins"],
+  ] as const) {
+    it(`reports settings.json invalid with ${label} and leaves it alone`, async () => {
+      await mkdir(join(dir, ".claude"), { recursive: true });
+      const text = JSON.stringify(bad);
+      await writeFile(join(dir, ".claude/settings.json"), text);
+
+      const code = await runInit(["--name", "demo", "--stack", "go", "--yes"], dir);
+
+      expect(code).toBe(0);
+      expect(await read(".claude/settings.json")).toBe(text);
+      expect(err.join("")).toContain(key);
+      const stdout = out.join("");
+      expect(stdout).toContain("Invalid (left unchanged):");
+      expect(stdout.split("Skipped (already there):")[1] ?? "").not.toContain(".claude/settings.json");
+    });
+  }
 
   it("writes no stack rules for a custom stack", async () => {
     const result = await initProject(dir, { name: "demo", stack: "custom", customStack: "Elixir + Phoenix" }, TEMPLATES);

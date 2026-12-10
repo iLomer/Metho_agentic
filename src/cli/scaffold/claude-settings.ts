@@ -91,45 +91,69 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Parses settings.json text (a leading byte-order mark is ignored).
+ * Throws SettingsParseError when it is not valid JSON or not a JSON object.
+ */
+export function parseSettings(text: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.replace(/^﻿/, ""));
+  } catch (err) {
+    throw new SettingsParseError(`settings.json is not valid JSON: ${(err as Error).message}`);
+  }
+  if (!isPlainObject(parsed)) throw new SettingsParseError("settings.json is not a JSON object");
+  return parsed;
+}
+
+/**
+ * Throws SettingsParseError, naming the key, when one of the keys meto adds to
+ * has the wrong type. A missing key is fine.
+ */
+export function checkSettingsShape(settings: Record<string, unknown>): void {
+  const wrong = (key: string, type: string): never => {
+    throw new SettingsParseError(`settings.json is wrong at "${key}": not ${type}`);
+  };
+  const { permissions } = settings;
+  if (permissions !== undefined) {
+    if (!isPlainObject(permissions)) wrong("permissions", "an object");
+    else if (permissions.allow !== undefined && !Array.isArray(permissions.allow)) wrong("permissions.allow", "an array");
+  }
+  for (const key of ["enabledPlugins", "extraKnownMarketplaces"]) {
+    if (settings[key] !== undefined && !isPlainObject(settings[key])) wrong(key, "an object");
+  }
+}
+
+/**
  * Builds `.claude/settings.json` content that enables the meto plugin and
  * carries the stack's permission allowlist. When `existing` is given its keys
- * are kept as they are: keys are added, never removed or changed.
- * Throws SettingsParseError when `existing` is not a JSON object.
+ * are kept as they are: keys are added, never removed or changed. When there
+ * is nothing to add, `existing` is returned as it is (formatting included).
+ * Throws SettingsParseError when `existing` is not a JSON object or has a
+ * key meto adds to with the wrong type.
  */
 export function buildSettings(stack: TechStack, existing?: string): string {
-  let base: Record<string, unknown> = {};
-  if (existing !== undefined && existing.trim() !== "") {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(existing);
-    } catch (err) {
-      throw new SettingsParseError(
-        `settings.json is not valid JSON: ${(err as Error).message}`,
-      );
-    }
-    if (!isPlainObject(parsed)) {
-      throw new SettingsParseError("settings.json is not a JSON object");
-    }
-    base = parsed;
-  }
+  const hasExisting = existing !== undefined && existing.trim() !== "";
+  const base: Record<string, unknown> = hasExisting ? parseSettings(existing) : {};
+  if (hasExisting) checkSettingsShape(base);
 
   const permissions = isPlainObject(base.permissions) ? base.permissions : {};
   const allow = Array.isArray(permissions.allow)
     ? [...(permissions.allow as unknown[])]
     : [];
-  for (const entry of [...UNIVERSAL_ALLOWS, ...getStackSpecificAllows(stack)]) {
-    if (!allow.includes(entry)) allow.push(entry);
-  }
-
-  for (const entry of METO_ALLOWS) {
-    if (!allow.includes(entry)) allow.push(entry);
+  let added = false;
+  for (const entry of [...UNIVERSAL_ALLOWS, ...getStackSpecificAllows(stack), ...METO_ALLOWS]) {
+    if (!allow.includes(entry)) {
+      allow.push(entry);
+      added = true;
+    }
   }
 
   const settings: Record<string, unknown> = {
     ...base,
     permissions: { ...permissions, allow },
   };
-  addMetoPlugin(settings);
+  if (addMetoPlugin(settings).length > 0) added = true;
+  if (hasExisting && !added) return existing;
   return JSON.stringify(settings, null, 2) + "\n";
 }
 

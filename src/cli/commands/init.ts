@@ -19,7 +19,11 @@ export interface InitOptions {
 export interface InitResult {
   written: string[];
   skipped: string[];
-  settings: "created" | "merged" | "invalid";
+  settings: "created" | "merged" | "unchanged" | "invalid";
+  /** Why settings.json is invalid; set only then. */
+  settingsError?: string;
+  /** Paths meto could not handle and left as they are. */
+  invalid: string[];
 }
 
 const SETTINGS_PATH = ".claude/settings.json";
@@ -72,7 +76,7 @@ async function writeNew(path: string, content: string): Promise<boolean> {
 }
 
 /** Creates or merges `.claude/settings.json`; an unparseable file is left as it is. */
-async function writeSettings(dir: string, stack: TechStack): Promise<InitResult["settings"]> {
+async function writeSettings(dir: string, stack: TechStack): Promise<{ state: InitResult["settings"]; error?: string }> {
   const path = join(dir, SETTINGS_PATH);
   let existing: string | undefined;
   try {
@@ -84,12 +88,13 @@ async function writeSettings(dir: string, stack: TechStack): Promise<InitResult[
   try {
     content = buildSettings(stack, existing);
   } catch (error) {
-    if (error instanceof SettingsParseError) return "invalid";
+    if (error instanceof SettingsParseError) return { state: "invalid", error: error.message };
     throw error;
   }
+  if (existing !== undefined && content === existing) return { state: "unchanged" };
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content, "utf8");
-  return existing === undefined ? "created" : "merged";
+  return { state: existing === undefined ? "created" : "merged" };
 }
 
 /** `git init` unless dir already lies inside a work tree. Never commits. */
@@ -121,7 +126,9 @@ export async function initProject(dir: string, opts: InitOptions, templatesDir =
   }
 
   const settings = await writeSettings(dir, opts.stack);
-  (settings === "invalid" ? skipped : written).push(SETTINGS_PATH);
+  const invalid: string[] = [];
+  if (settings.state === "invalid") invalid.push(SETTINGS_PATH);
+  else (settings.state === "unchanged" ? skipped : written).push(SETTINGS_PATH);
 
   const rules = generateStackRules(opts.stack);
   if (rules !== undefined) {
@@ -129,7 +136,7 @@ export async function initProject(dir: string, opts: InitOptions, templatesDir =
   }
 
   await ensureGitRepo(dir);
-  return { written, skipped, settings };
+  return { written, skipped, settings: settings.state, settingsError: settings.error, invalid };
 }
 
 interface InitArgs {
@@ -191,6 +198,9 @@ function summary(result: InitResult): string {
   const lines: string[] = [];
   if (result.written.length > 0) lines.push("Written:", ...result.written.map((f) => `  ${f}`));
   if (result.skipped.length > 0) lines.push("Skipped (already there):", ...result.skipped.map((f) => `  ${f}`));
+  if (result.invalid.length > 0) {
+    lines.push("Invalid (left unchanged):", ...result.invalid.map((f) => `  ${f}${result.settingsError ? ` (${result.settingsError})` : ""}`));
+  }
   lines.push(
     "",
     "Next:",
@@ -243,7 +253,7 @@ export async function runInit(args: string[], cwd: string, isInteractive: () => 
   }
   if (result.settings === "invalid") {
     process.stderr.write(
-      `${SETTINGS_PATH} is not valid JSON and was left unchanged. Fix it and run meto-cli init again to enable the meto plugin.\n`,
+      `${SETTINGS_PATH} is invalid and was left unchanged: ${result.settingsError ?? "it cannot be merged"}. Fix it and run meto-cli init again to enable the meto plugin.\n`,
     );
   }
   process.stdout.write(summary(result));
