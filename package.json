@@ -1,6 +1,6 @@
 {
   "name": "meto-cli",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "meto: a Claude Code plugin and a small CLI for building software in slices (grill, spec, slices, cook, pr, retro)",
   "type": "module",
   "bin": {

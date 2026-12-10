@@ -25,7 +25,7 @@ claude plugin install meto@meto --scope project
 Then set meto up in the project, once:
 
 ```bash
-npx meto-cli@2.0.1 init
+npx meto-cli@2.0.2 init
 ```
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
@@ -108,7 +108,7 @@ The handoff is `ai/handoff/current.md`. The main session overwrites it before a 
 
 ## CLI reference
 
-Run any command with `npx meto-cli@2.0.1 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
+Run any command with `npx meto-cli@2.0.2 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
 
 | Command | What it does |
 |---|---|
@@ -125,13 +125,13 @@ Run `migrate` before or after the plugin install commands; the order does not ma
 First look at what would change. This writes nothing:
 
 ```bash
-npx meto-cli@2.0.1 migrate --check
+npx meto-cli@2.0.2 migrate --check
 ```
 
 Then run it. It lists the changes again and asks before it applies them:
 
 ```bash
-npx meto-cli@2.0.1 migrate
+npx meto-cli@2.0.2 migrate
 ```
 
 What happens:

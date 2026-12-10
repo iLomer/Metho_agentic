@@ -54,7 +54,7 @@ describe("bin/meto", () => {
   });
 
   it("runs the CLI version that equals the package version", () => {
-    expect(VERSION).toBe("2.0.1");
+    expect(VERSION).toBe("2.0.2");
     expect(text).toContain(`meto-cli@${VERSION}`);
   });
 

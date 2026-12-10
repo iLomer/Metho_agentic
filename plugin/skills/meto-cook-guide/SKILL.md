@@ -75,7 +75,7 @@ In the JSON form only these three keys are allowed: `dryRun` must be `true` or `
 
 The same order, launched yourself. You need `meto status --json`: the plain `meto status` shows the `run together` line, but not which ready or testing slices have no epic, nor the epics' models.
 
-`meto` is on PATH only inside Claude's shell tools (the plugin adds it). From your own terminal, run `npx meto-cli@2.0.1 status --json` instead.
+`meto` is on PATH only inside Claude's shell tools (the plugin adds it). From your own terminal, run `npx meto-cli@2.0.2 status --json` instead.
 
 1. Run `meto status --json`.
 2. For each epic in `runTogether`, launch `@meto:epic`, naming the epic id, its owned paths (`epics[].owns`), and its ready slices (`epics[].ready`), with the epic's model (`epics[].model`, unless it is `none`). These can run at the same time.
