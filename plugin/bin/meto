@@ -14,7 +14,7 @@ if [ -n "$METO_CLI" ]; then
   exec node "$METO_CLI" "$@"
 fi
 if ! command -v npx >/dev/null 2>&1; then
-  echo "meto: npx not found (needed for meto-cli@2.0.0)" >&2
+  echo "meto: npx not found (needed for meto-cli@2.0.1)" >&2
   exit 127
 fi
-exec npx --yes meto-cli@2.0.0 "$@"
+exec npx --yes meto-cli@2.0.1 "$@"

@@ -1,7 +1,6 @@
 ---
 name: spec
-description: Turn the conversation so far into a spec in ai/specs/. No interview, only synthesis. Step 2 of the meto loop.
-disable-model-invocation: true
+description: Turn the conversation so far into a spec in ai/specs/. No interview, only synthesis. Step 2 of the meto loop. Use right after a grill ends, or when a plan in the conversation is settled and should be written down before it is sliced.
 ---
 
 <!-- Vendored from mattpocock/skills (MIT) skills/engineering/to-spec at 1fffdf0c54d934d4cde43044cdf7477ec5284dfd, taken 2026-12-10. Adapted: seam check with the user removed (seams are proposed in the spec), Further Notes section dropped, user-stories wording changed; writes a file under `ai/specs/` instead of publishing to an issue tracker; sections are Problem, Solution, User stories, Decisions taken (D-numbers), Test seams, Out of scope; a small request gets a few lines; writes no slices -->
@@ -20,7 +19,7 @@ This skill takes the current conversation context and codebase understanding and
 
    Size the spec to the request. A small request gets a few lines: a sentence or two for Problem and Solution, a handful of stories, and only the sections that have content. A large one earns the long form.
 
-4. Write no slices. Tell the user where the spec is and suggest `/meto:slices <path>` as the next step.
+4. Write no slices. Tell the user where the spec is, then go on to `meto:slices` with that path yourself (call the Skill tool). It shows the breakdown for approval before it writes anything.
 
 <spec-template>
 

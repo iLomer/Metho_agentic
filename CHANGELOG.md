@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-10
+
+### Changed
+
+- Claude now picks the path for new work and says which in one line: a small, clear fix it does at once; work with open questions starts `meto:grill`; clear work in several pieces goes to `meto:slices`. It offers `/meto:cook` rather than starting it.
+- `grill`, `spec` and `slices` can be started by Claude, not only typed. A grill goes on to the spec, and the spec goes on to slicing; slicing still asks you to approve the breakdown. `/meto:pr` and `/meto:retro` still run only when you ask.
+- The session-start primer carries that rule, so about 800 bytes of the handoff are shown at session start (was about 1 KB).
+
 ## [2.0.0] - 2026-12-10
 
 meto is now a Claude Code plugin plus a small CLI. The method lives in the plugin; your project keeps only its own state in `ai/`.

@@ -182,8 +182,21 @@ describe("loop skills", () => {
   const loop = ["grill", "spec", "slices", "pr", "retro"];
   const read = (d: string) => readFileSync(join(PLUGIN, "skills", d, "SKILL.md"), "utf8");
 
-  it("are user-invoked only", () => {
-    for (const d of loop) expect(frontmatter(read(d))?.["disable-model-invocation"], d).toBe("true");
+  it("pr and retro are user-invoked only", () => {
+    for (const d of ["pr", "retro"]) expect(frontmatter(read(d))?.["disable-model-invocation"], d).toBe("true");
+  });
+
+  it("grill, spec and slices can be started by Claude and say when to use them", () => {
+    for (const d of ["grill", "spec", "slices"]) {
+      const fm = frontmatter(read(d));
+      expect(fm?.["disable-model-invocation"], d).toBeUndefined();
+      expect(fm?.description, d).toMatch(/Use (when|right after|after)/);
+    }
+  });
+
+  it("grill goes on to spec, and spec goes on to slices, without waiting to be typed", () => {
+    expect(read("grill")).toContain("go on to `meto:spec` yourself");
+    expect(read("spec")).toContain("go on to `meto:slices` with that path yourself");
   });
 
   it("carry the credit comment right after the frontmatter", () => {
