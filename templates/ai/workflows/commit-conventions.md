@@ -5,6 +5,6 @@
 ```
 
 **Types:** `feat` `fix` `refactor` `chore` `docs`
-**Tags:** `[dev-agent]` `[pm-agent]` `[tester-agent]` `[bootstrap]`
+**Tags:** `[dev-agent]` `[epic-agent]` `[tester-agent]` `[lead]`
 
 **Rules:** lowercase · no period · under 72 chars · agent tag mandatory

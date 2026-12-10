@@ -1,0 +1,11 @@
+{
+  "name": "meto",
+  "owner": { "name": "Ionut Lomer" },
+  "plugins": [
+    {
+      "name": "meto",
+      "source": "./plugin",
+      "description": "The meto method: grill, spec, slices, cook, pr, retro, with agent memory and a tester on every slice"
+    }
+  ]
+}

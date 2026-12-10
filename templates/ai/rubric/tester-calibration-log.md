@@ -1,6 +1,6 @@
 # Tester Calibration Log — {{PROJECT_NAME}}
 
-Records scores that turned out wrong and the rule that corrects them. @meto-tester applies the Current Calibration Rules to every evaluation.
+Records scores that turned out wrong and the rule that corrects them. meto:tester applies the Current Calibration Rules to every evaluation.
 
 ## Current Calibration Rules
 

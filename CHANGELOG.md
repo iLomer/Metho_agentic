@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-10
+
+meto is now a Claude Code plugin plus a small CLI. The method lives in the plugin; your project keeps only its own state in `ai/`.
+
+### Added
+
+- The `meto` plugin, installed with `claude plugin marketplace add iLomer/Metho_agentic` and `claude plugin install meto@meto --scope project`
+- Skills for the loop: `/meto:grill`, `/meto:spec`, `/meto:slices`, `/meto:pr` and `/meto:retro`, plus skills vendored from mattpocock/skills (MIT) and adapted to meto's files (see `plugin/VENDORED.md`)
+- Agents: `meto:developer`, `meto:epic` and `meto:tester`. None of them waits for another; each commits its own work and its own memory folder
+- `/meto:cook`: a workflow that builds the ready slices and runs the tester on every slice, round after round
+- Hooks: at session start a short primer and the start of `ai/handoff/current.md`; before compaction, what to keep in the summary
+- `meto-cli status`: the slice board (`--json` for scripts and for cook)
+- `meto-cli slice`: reserves the next slice IDs, with a per-person prefix kept in `git config meto.slicePrefix`
+- `meto-cli migrate`: moves a 0.x project to 2.0 (`--check` to preview, `--yes` to skip the question)
+
+### Changed
+
+- `meto-cli init` sets meto up in a new or existing folder, never overwrites files, and writes no AI-generated files. A stack now sets only permissions, the definition of done, code guidelines and stack rules
+- Slices are files: one per slice in `ai/slices/`, finished ones in `ai/slices/done/`. Moving a slice is a one-word edit of its `Status:` line
+- The board is `meto-cli status`
+- Node.js 20 or newer is required
+
+### Removed
+
+- The 0.x commands `audit`, `repair`, `doctor`, `ready`, `compact` and `daemon`. In a 0.x project they still run meto 0.x until you migrate; otherwise each prints what to use instead
+- The AI-generated project files that 0.x `init` wrote
+- The meto mod (board pane, swarm band and guards) and the swarm, with its PM agent. `/meto:cook` replaces the swarm
+
+### Upgrading from 0.x
+
+Run `npx meto-cli@2.0.0 migrate --check`, then `migrate`, and read its notes. The README's "Upgrading from 0.x" section says what moves and what stays.
+
 ## [0.25.0] - 2026-11-26
 
 ### Added

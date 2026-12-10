@@ -1,0 +1,138 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { formatStatus, readStatus, runStatus } from "../../../src/cli/commands/status.js";
+
+const slice = (id: string, status: string, extra = "") => `# ${id} — Title of ${id}\n**Status:** ${status}\n${extra}`;
+
+let root: string;
+let out: string[];
+let err: string[];
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "meto-status-"));
+  out = [];
+  err = [];
+  vi.spyOn(process.stdout, "write").mockImplementation((s: string | Uint8Array) => {
+    out.push(String(s));
+    return true;
+  });
+  vi.spyOn(process.stderr, "write").mockImplementation((s: string | Uint8Array) => {
+    err.push(String(s));
+    return true;
+  });
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await rm(root, { recursive: true, force: true });
+});
+
+async function project(): Promise<void> {
+  await mkdir(join(root, "ai/slices/done"), { recursive: true });
+  await mkdir(join(root, "ai/swarm"), { recursive: true });
+  await writeFile(join(root, "ai/slices/slice-001.md"), slice("slice-001", "backlog"));
+  await writeFile(join(root, "ai/slices/slice-002.md"), slice("slice-002", "todo"));
+  await writeFile(join(root, "ai/slices/slice-005.md"), slice("slice-005", "todo"));
+  await writeFile(
+    join(root, "ai/slices/slice-003.md"),
+    slice("slice-003", "in-progress", "**Agent:** meto:epic (E5) · started 2026-12-09T14:02\n"),
+  );
+  await writeFile(
+    join(root, "ai/slices/slice-004.md"),
+    slice("slice-004", "blocked", "**Blocker:** needs src/x.ts (E2)\n"),
+  );
+  for (let i = 10; i < 15; i++) await writeFile(join(root, `ai/slices/done/slice-0${i}.md`), slice(`slice-0${i}`, "done"));
+}
+
+describe("status command", () => {
+  it("--json prints only the JSON and returns 0", async () => {
+    await project();
+    const code = await runStatus(["--json"], root);
+    expect(code).toBe(0);
+    expect(out.join("")).toBe(JSON.stringify(await readStatus(root), null, 2) + "\n");
+    expect(err).toEqual([]);
+  });
+
+  it("lists a 0.x column file that came back with a merge under Problems", async () => {
+    await project();
+    await mkdir(join(root, "ai/tasks"), { recursive: true });
+    await writeFile(join(root, "ai/tasks/tasks-todo.md"), "## [slice-020] -- From an old branch\n");
+    expect(await runStatus([], root)).toBe(0);
+    expect(out.join("")).toContain(
+      "Problems:\n  ai/tasks/tasks-todo.md: 0.x column file next to ai/slices/; run meto-cli migrate to convert new blocks",
+    );
+  });
+
+  it("--json prints JSON even with no slices", async () => {
+    expect(await runStatus(["--json"], root)).toBe(0);
+    expect(JSON.parse(out.join("")).version).toBe(2);
+  });
+
+  it("formats in-progress, blocked, counts, ready and epics", async () => {
+    await project();
+    await writeFile(
+      join(root, "ai/swarm/domain-map.md"),
+      "## Epic Domains\n\n| ID | Name | Owns | Shared |\n|---|---|---|---|\n| E5 | Epic five | `src/e5/` | - |\n",
+    );
+    const text = formatStatus(await readStatus(root));
+    expect(text).toContain("in progress  slice-003  meto:epic (E5) · started 2026-12-09T14:02");
+    expect(text).toContain("blocked      slice-004  needs src/x.ts (E2)");
+    expect(text).toContain("backlog 1 · todo 2 · in progress 1 · testing 0 · blocked 1 · done 5");
+    expect(text).toContain("ready        slice-002, slice-005");
+    expect(text).toMatch(/E5 .*Epic five.*complete/);
+    expect(text).not.toContain("Problems:");
+  });
+
+  it("shows - for an in-progress slice without an agent", () => {
+    const status = {
+      version: 2,
+      counts: { backlog: 0, todo: 0, "in-progress": 1, testing: 0, blocked: 0, done: 0 },
+      ready: [],
+      inProgress: [{ id: "slice-009", agent: null }],
+      blocked: [],
+      epics: [],
+      unowned: { ready: [], testing: [] },
+      runTogether: [],
+      models: {},
+      problems: ["something is off"],
+    } as const;
+    const text = formatStatus(status as never);
+    expect(text).toContain("in progress  slice-009  -");
+    expect(text).toContain("Problems:");
+    expect(text).toContain("something is off");
+  });
+
+  it("shows testing slices and the run together set", async () => {
+    await project();
+    await writeFile(join(root, "ai/slices/slice-007.md"), slice("slice-007", "testing", "**Epic:** E3\n"));
+    await writeFile(join(root, "ai/slices/slice-006.md"), slice("slice-006", "testing"));
+    await writeFile(join(root, "ai/slices/slice-008.md"), slice("slice-008", "todo", "**Epic:** E5\n"));
+    await writeFile(join(root, "ai/slices/slice-009.md"), slice("slice-009", "todo", "**Epic:** E3\n"));
+    await writeFile(
+      join(root, "ai/swarm/domain-map.md"),
+      "## Epic Domains\n\n| ID | Name | Owns | Shared |\n|---|---|---|---|\n| E3 | Three | `src/e3/` | - |\n| E5 | Five | `src/e5/` | - |\n",
+    );
+    const text = formatStatus(await readStatus(root));
+    expect(text).toContain("testing      slice-006, slice-007");
+    expect(text).toContain("run together  E3, E5");
+  });
+
+  it("prints the empty message when there are no slices", async () => {
+    expect(await runStatus([], root)).toBe(0);
+    expect(out.join("")).toBe(
+      "No slices yet. Plan work with /meto:grill, /meto:spec and /meto:slices in Claude Code.\n",
+    );
+  });
+
+  it("returns 0 with problems and rejects unknown flags", async () => {
+    await mkdir(join(root, "ai/slices"), { recursive: true });
+    await writeFile(join(root, "ai/slices/slice-001.md"), slice("slice-001", "todo", "**Blocked by:** slice-099\n"));
+    expect(await runStatus([], root)).toBe(0);
+    expect(out.join("")).toContain("Problems:");
+    out.length = 0;
+    expect(await runStatus(["--bogus"], root)).toBe(1);
+    expect(err.join("")).toBe("unknown option: --bogus\n");
+    expect(out).toEqual([]);
+  });
+});

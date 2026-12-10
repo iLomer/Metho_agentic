@@ -1,4 +1,5 @@
 import type { TechStack } from "../types.js";
+import { METO_MARKETPLACE, METO_PLUGIN_ID, METO_REPO } from "../plugin-ref.js";
 
 const UNIVERSAL_ALLOWS: string[] = [
   "Read",
@@ -19,6 +20,9 @@ const UNIVERSAL_ALLOWS: string[] = [
   "Bash(pwd)",
   "Bash(cd *)",
 ];
+
+/** The shim the plugin puts on PATH; Bash and PowerShell name it separately. */
+const METO_ALLOWS: string[] = ["Bash(meto *)", "PowerShell(meto *)"];
 
 const NODE_TS_ALLOWS: string[] = [
   "Bash(npm run *)",
@@ -75,35 +79,99 @@ function getStackSpecificAllows(stack: TechStack): string[] {
   }
 }
 
+export class SettingsParseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SettingsParseError";
+  }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /**
- * Generates a `.claude/settings.json` content string pre-configured with
- * the permission allowlist for the given tech stack.
- *
- * When `baseSettings` (the rendered settings template) is given, its keys,
- * such as the hooks, are kept and the allowlist is added on top.
+ * Builds `.claude/settings.json` content that enables the meto plugin and
+ * carries the stack's permission allowlist. When `existing` is given its keys
+ * are kept as they are: keys are added, never removed or changed.
+ * Throws SettingsParseError when `existing` is not a JSON object.
  */
-export function generateClaudeSettings(
-  stack: TechStack,
-  baseSettings?: string,
-): string {
-  const base: Record<string, unknown> =
-    baseSettings === undefined
-      ? {}
-      : (JSON.parse(baseSettings) as Record<string, unknown>);
-  const baseEnv =
-    typeof base.env === "object" && base.env !== null
-      ? (base.env as Record<string, string>)
-      : {};
-  const allow = [...UNIVERSAL_ALLOWS, ...getStackSpecificAllows(stack)];
-  const settings = {
+export function buildSettings(stack: TechStack, existing?: string): string {
+  let base: Record<string, unknown> = {};
+  if (existing !== undefined && existing.trim() !== "") {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(existing);
+    } catch (err) {
+      throw new SettingsParseError(
+        `settings.json is not valid JSON: ${(err as Error).message}`,
+      );
+    }
+    if (!isPlainObject(parsed)) {
+      throw new SettingsParseError("settings.json is not a JSON object");
+    }
+    base = parsed;
+  }
+
+  const permissions = isPlainObject(base.permissions) ? base.permissions : {};
+  const allow = Array.isArray(permissions.allow)
+    ? [...(permissions.allow as unknown[])]
+    : [];
+  for (const entry of [...UNIVERSAL_ALLOWS, ...getStackSpecificAllows(stack)]) {
+    if (!allow.includes(entry)) allow.push(entry);
+  }
+
+  for (const entry of METO_ALLOWS) {
+    if (!allow.includes(entry)) allow.push(entry);
+  }
+
+  const settings: Record<string, unknown> = {
     ...base,
-    env: {
-      ...baseEnv,
-      CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1",
-    },
-    permissions: {
-      allow,
-    },
+    permissions: { ...permissions, allow },
   };
+  addMetoPlugin(settings);
   return JSON.stringify(settings, null, 2) + "\n";
+}
+
+/**
+ * Adds the `meto` shim to `permissions.allow`, in place, after the user's own
+ * entries. Creates `permissions` when there is none. Returns the entries it added.
+ */
+export function addMetoPermissions(settings: Record<string, unknown>): string[] {
+  const permissions = isPlainObject(settings.permissions) ? { ...settings.permissions } : {};
+  const allow = Array.isArray(permissions.allow) ? [...(permissions.allow as unknown[])] : [];
+  const added = METO_ALLOWS.filter((entry) => !allow.includes(entry));
+  allow.push(...added);
+  settings.permissions = { ...permissions, allow };
+  return added;
+}
+
+/**
+ * Enables the meto plugin and adds its marketplace, in place. An entry that is
+ * already there is kept as it is (a plugin switched off stays off).
+ * Returns the keys it added, e.g. `enabledPlugins["meto@meto"]`.
+ */
+export function addMetoPlugin(settings: Record<string, unknown>): string[] {
+  const added: string[] = [];
+  const enabledPlugins = isPlainObject(settings.enabledPlugins)
+    ? { ...settings.enabledPlugins }
+    : {};
+  if (!(METO_PLUGIN_ID in enabledPlugins)) {
+    enabledPlugins[METO_PLUGIN_ID] = true;
+    added.push(`enabledPlugins["${METO_PLUGIN_ID}"]`);
+  }
+  settings.enabledPlugins = enabledPlugins;
+
+  const marketplaces = isPlainObject(settings.extraKnownMarketplaces)
+    ? { ...settings.extraKnownMarketplaces }
+    : {};
+  if (!(METO_MARKETPLACE in marketplaces)) {
+    marketplaces[METO_MARKETPLACE] = {
+      source: { source: "github", repo: METO_REPO },
+      autoUpdate: true,
+    };
+    added.push(`extraKnownMarketplaces.${METO_MARKETPLACE}`);
+  }
+  settings.extraKnownMarketplaces = marketplaces;
+  return added;
 }

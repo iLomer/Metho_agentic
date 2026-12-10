@@ -1,0 +1,2 @@
+plugin/bin/meto text eol=lf
+plugin/bin/meto.cmd text eol=crlf
