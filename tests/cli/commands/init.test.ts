@@ -156,6 +156,23 @@ describe("initProject", () => {
     expect(await read("CLAUDE.md")).toContain("Elixir + Phoenix");
   });
 
+  it("writes CLAUDE.md with one Stack heading for a preset stack", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    const claude = await read("CLAUDE.md");
+    expect(claude.split(/\r?\n/).filter((l) => l.startsWith("## Stack"))).toEqual(["## Stack Overview"]);
+    expect(claude).not.toMatch(/^## Stack\s*$/m);
+    const techStack = await read("ai/context/tech-stack.md");
+    expect(techStack).toContain("## Stack Overview");
+    expect(techStack).toContain("Key Decisions");
+  });
+
+  it("writes CLAUDE.md with Custom Stack and no bare Stack heading for a custom stack", async () => {
+    await initProject(dir, { name: "demo", stack: "custom", customStack: "Elixir + Phoenix" }, TEMPLATES);
+    const claude = await read("CLAUDE.md");
+    expect(claude).toContain("## Custom Stack");
+    expect(claude).not.toMatch(/^## Stack\s*$/m);
+  });
+
   it("writes no 0.x board, agent, swarm-awareness or agent-teams references", async () => {
     await initProject(dir, { name: "demo", stack: "nextjs-supabase" }, TEMPLATES);
     for (const rel of await listFiles(dir)) {
