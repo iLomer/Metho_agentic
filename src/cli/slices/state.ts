@@ -81,7 +81,7 @@ function findCycles(open: Slice[]): string[] {
   return found;
 }
 
-export function buildStatus(set: SliceSet, domains: Domain[]): StatusJson {
+export function buildStatus(set: SliceSet, domains: Domain[], mismatches: string[] = []): StatusJson {
   const doneIds = new Set(set.done.map((s) => s.id));
   const openIds = new Set(set.open.map((s) => s.id));
   const missing: string[] = [];
@@ -168,7 +168,7 @@ export function buildStatus(set: SliceSet, domains: Domain[]): StatusJson {
     },
     runTogether,
     models,
-    problems: [...set.problems, ...missing, ...noPaths],
+    problems: [...set.problems, ...missing, ...noPaths, ...mismatches],
   };
   return { ...status, digest: statusDigest(status) };
 }

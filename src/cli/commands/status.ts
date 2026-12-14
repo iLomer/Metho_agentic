@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { findProjectRoot } from "../project-root.js";
 import { parseDomainMap, type Domain } from "../slices/domains.js";
 import { readSlices } from "../slices/read.js";
+import { statusMismatches } from "../slices/mismatch.js";
 import { buildStatus } from "../slices/state.js";
 import type { StatusJson } from "../slices/types.js";
 
@@ -20,7 +21,7 @@ async function readDomains(root: string): Promise<Domain[]> {
 /** Reads ai/slices and ai/swarm/domain-map.md (missing map means no domains). */
 export async function readStatus(root: string): Promise<StatusJson> {
   const [set, domains] = await Promise.all([readSlices(root), readDomains(root)]);
-  return buildStatus(set, domains);
+  return buildStatus(set, domains, await statusMismatches(root, set));
 }
 
 const row = (label: string, id: string, detail: string): string => `${label.padEnd(13)}${id}  ${detail}`;

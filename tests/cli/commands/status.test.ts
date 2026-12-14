@@ -169,4 +169,50 @@ describe("status command", () => {
     expect(err.join("")).toBe("unknown option: --bogus\n");
     expect(out).toEqual([]);
   });
+  describe("hand edits", () => {
+    const history = "\nCommits: abc1234\n\n## History\n- Round 1: gate PASS; score PASS\n";
+
+    it("flags a slice in testing with no commits, in text and --json", async () => {
+      await mkdir(join(root, "ai/slices"), { recursive: true });
+      await writeFile(join(root, "ai/slices/slice-001.md"), slice("slice-001", "testing"));
+      const status = await readStatus(root);
+      expect(status.problems).toEqual(["slice-001 is in testing but has no Commits line"]);
+      expect(formatStatus(status)).toContain("Problems:\n  slice-001 is in testing");
+      expect(await runStatus(["--json"], root)).toBe(0);
+      expect(JSON.parse(out.join("")).problems).toHaveLength(1);
+    });
+
+    it("flags a done slice with History but no passing gate or score", async () => {
+      await mkdir(join(root, "ai/slices/done"), { recursive: true });
+      await writeFile(join(root, "ai/slices/done/slice-001.md"), slice("slice-001", "done", history));
+      expect((await readStatus(root)).problems).toEqual([
+        "slice-001 is done but has no gate PASS for its last commit and a passing score in round 1",
+      ]);
+    });
+
+    it("accepts a done slice whose last round has a gate for its last commit and a passing score", async () => {
+      await mkdir(join(root, "ai/slices/done"), { recursive: true });
+      await mkdir(join(root, "ai/rubric"), { recursive: true });
+      await writeFile(join(root, "ai/slices/done/slice-001.md"), slice("slice-001", "done", history));
+      await writeFile(join(root, "ai/rubric/slice-001-gate-1.md"), "GATE: PASS\nCOMMIT: abc1234def\n");
+      await writeFile(join(root, "ai/rubric/slice-001-score-1.md"), "Result: CONDITIONAL PASS\n");
+      expect((await readStatus(root)).problems).toEqual([]);
+    });
+
+    it("flags a gate that passed a different commit", async () => {
+      await mkdir(join(root, "ai/slices/done"), { recursive: true });
+      await mkdir(join(root, "ai/rubric"), { recursive: true });
+      await writeFile(join(root, "ai/slices/done/slice-001.md"), slice("slice-001", "done", history));
+      await writeFile(join(root, "ai/rubric/slice-001-gate-1.md"), "GATE: PASS\nCOMMIT: ffff999\n");
+      await writeFile(join(root, "ai/rubric/slice-001-score-1.md"), "Result: PASS\n");
+      expect((await readStatus(root)).problems).toHaveLength(1);
+    });
+
+    it("does not flag a done slice from before the change (Validated line, no History)", async () => {
+      await mkdir(join(root, "ai/slices/done"), { recursive: true });
+      const old = "Validated: 2026-12-01 | Result: PASS\n";
+      await writeFile(join(root, "ai/slices/done/slice-001.md"), slice("slice-001", "done", old));
+      expect((await readStatus(root)).problems).toEqual([]);
+    });
+  });
 });
