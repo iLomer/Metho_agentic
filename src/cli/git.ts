@@ -41,6 +41,15 @@ export function runGit(args: string[], cwd: string, timeoutMs = 20_000, env: Nod
   });
 }
 
+/** The checked-out branch's name; "" outside a git repo or on a detached HEAD. */
+export async function currentBranch(root: string): Promise<string> {
+  try {
+    return await runGit(["symbolic-ref", "--short", "-q", "HEAD"], root);
+  } catch {
+    return "";
+  }
+}
+
 /** The repo's common git folder, shared by all its worktrees; undefined outside a git repo. */
 export async function gitCommonDir(root: string): Promise<string | undefined> {
   try {

@@ -1,7 +1,14 @@
-import { cardLines, type CardLine, type LineKind } from "./card.js";
+/** The board as lines of text: a top bar, column headings, cards in boxes, a footer. */
+import type { Slice } from "../slices/types.js";
+import { cardHeight, cardLines, drawCard, textWidth } from "./card.js";
+import { Canvas, segWidth, type Seg } from "./canvas.js";
 import { backlogCount, boardColumns, type Board, type Column, type View } from "./columns.js";
 import { normalize, type Selection } from "./keys.js";
-import { cutEnd, pad, width } from "./text.js";
+import { colorMode, type Tone } from "./paint.js";
+import { cardRounds } from "./rounds.js";
+import { cutEnd, width } from "./text.js";
+
+export { sgr } from "./paint.js";
 
 export interface Size {
   columns: number;
@@ -11,178 +18,163 @@ export interface Size {
 export interface FrameOptions {
   /** Paint with terminal colour codes; off, the frame is plain text. */
   color?: boolean;
+  /** Where COLORTERM is read from; process.env when absent. */
+  env?: Record<string, string | undefined>;
+  /** The time the frame is drawn at; now when absent. */
+  now?: Date;
+  /** The live board says so beside the time. */
+  live?: boolean;
 }
 
-interface Cell extends CardLine {
-  selected: boolean;
-}
-
-type Kind = LineKind | "head";
-
-const SEP = "│";
-/** Narrower than this, a column cannot show a card, so the board says so instead. */
-const MIN_COLUMN = 5;
+/** Spaces between two columns. */
+const GAP = 2;
+/** The widest a column with cards gets. */
+const MAX_COLUMN = 40;
+/** Narrower than this, a card cannot show its text, so the board says so instead. */
+const MIN_CARD = 10;
+/** Fewer rows than this leave no room for a card. */
+const MIN_ROWS = 12;
+/** Rows above the cards: top bar, an empty row, headings, underline, "↑ n more". */
+const TOP = 5;
+/** Rows below them: "↓ n more" and the footer. */
+const BELOW = 2;
 const TOO_NARROW = "meto board: widen the terminal to see the board";
+const TOO_SHORT = "meto board: make the terminal taller to see the board";
 
-const BLANK: Cell = { text: "", kind: "blank", selected: false };
-
-const SGR: Record<string, [number, number]> = {
-  bold: [1, 22],
-  dim: [2, 22],
-  red: [31, 39],
-  green: [32, 39],
-  yellow: [33, 39],
-  inverse: [7, 27],
+const KEYS: Record<View, string> = {
+  board: "←→ column  ↑↓ card  enter open  b backlog  o edit  q quit",
+  backlog: "↑↓ card  enter open  b board  o edit  q quit",
 };
-export const sgr = (s: string, name: string): string => `\u001b[${SGR[name][0]}m${s}\u001b[${SGR[name][1]}m`;
+/** Short headings for narrow columns. */
+const SHORT: Record<string, string> = { Building: "Build", Testing: "Test", "Needs you": "You" };
 
-function paint(text: string, kind: Kind): string {
-  switch (kind) {
-    case "chips":
-      return text.replace(/✓/g, sgr("✓", "green")).replace(/✗/g, sgr("✗", "red")).replace(/~/g, sgr("~", "yellow"));
-    case "id":
-    case "head":
-      return sgr(text, "bold");
-    case "epic":
-    case "more":
-      return sgr(text, "dim");
-    case "blocker":
-      return sgr(text, "yellow");
-    default:
-      return text;
-  }
+interface Place {
+  x: number;
+  w: number;
 }
 
-/** `total` columns shared by `n` cells; the first ones take the remainder. */
-function share(total: number, n: number): number[] {
-  const base = Math.floor(total / n);
-  return Array.from({ length: n }, (_, i) => base + (i < total - base * n ? 1 : 0));
+/** A column's cards as drawn at its width: their lines and heights. */
+interface Stack {
+  lines: Seg[][][];
+  heights: number[];
+  /** Rows all of them take, one empty row between two. */
+  total: number;
 }
 
-/** The widest a column asks for: room for a title on one line. */
-const MAX_DEMAND = 44;
+const emptyWidth = (c: Column): number => width(c.title) + 2 + String(c.count).length;
 
-/** What a column would like: its longest line with room for the marker and the gap, capped. */
-function demand(c: Column): number {
-  const lines = c.cards.flatMap((slice) => cardLines(slice, 1000, c.waiting?.get(slice.id)).filter((l) => l.kind !== "blocker"));
-  return Math.min(MAX_DEMAND, Math.max(MIN_COLUMN, 2 + Math.max(0, ...lines.map((l) => width(l.text)))));
-}
-
-/** `total` columns split by what each asks for: the small asks are met first, the big ones share the rest, spare room goes round. */
-function byDemand(total: number, asks: number[]): number[] {
-  const out = asks.map(() => 0);
-  let left = total;
-  const order = asks.map((_, i) => i).sort((a, b) => asks[a] - asks[b]);
-  order.forEach((i, k) => {
-    out[i] = Math.min(asks[i], Math.floor(left / (order.length - k)));
-    left -= out[i];
+/** Empty columns shrink to their heading and count; the others share the rest, at most 40 each. Undefined when cards would not fit. */
+function layout(columns: Column[], total: number): Place[] | undefined {
+  const busy = columns.filter((c) => c.cards.length > 0).length;
+  const rest = total - 2 - GAP * (columns.length - 1) - columns.reduce((sum, c) => sum + (c.cards.length > 0 ? 0 : emptyWidth(c)), 0);
+  const share = busy > 0 ? Math.min(MAX_COLUMN, Math.floor(rest / busy)) : 0;
+  if (rest < 0 || (busy > 0 && share < MIN_CARD)) return undefined;
+  let x = 1;
+  return columns.map((c) => {
+    const place = { x, w: c.cards.length > 0 ? share : emptyWidth(c) };
+    x += place.w + GAP;
+    return place;
   });
-  share(left, asks.length).forEach((extra, i) => (out[i] += extra));
-  return out;
 }
 
-/** Short headings for narrow terminals. */
-const SHORT: Record<string, string> = { Ready: "Ready", Building: "Build", Testing: "Test", "Needs you": "You", Done: "Done" };
-
-const heading = (c: Column, short: boolean): Column => (short ? { ...c, title: SHORT[c.title] ?? c.title } : c);
-
-/** The width each column needs to show its heading and count. */
-function neededWidths(columns: Column[], short: boolean): number[] {
-  return columns.map((c) => 2 + width(`${heading(c, short).title} ${c.count}`));
+function stackOf(column: Column, w: number, board: Board, now: Date): Stack {
+  const info = (s: Slice) => ({ waiting: column.waiting?.get(s.id) ?? [], rounds: cardRounds(s, board.rounds.get(s.id)), now });
+  const lines = column.cards.map((s) => cardLines(s, info(s), textWidth(w)));
+  const heights = lines.map(cardHeight);
+  return { lines, heights, total: heights.reduce((sum, h) => sum + h + 1, -1) };
 }
 
-/** Empty columns take what their heading needs; the busy ones share the rest by demand, or everyone gets an even share. */
-function fitWidths(columns: Column[], avail: number, need: number[]): number[] {
-  const even = share(avail, columns.length);
-  const busy = columns.map((c, i) => (c.cards.length > 0 ? i : -1)).filter((i) => i >= 0);
-  if (busy.length === 0) return even;
-  const rest = avail - columns.reduce((sum, c, i) => sum + (busy.includes(i) ? 0 : need[i]), 0);
-  const parts = byDemand(Math.max(rest, 0), busy.map((i) => demand(columns[i])));
-  if (!parts.every((w) => w >= MIN_COLUMN)) return even;
-  return columns.map((_, i) => (busy.includes(i) ? parts[busy.indexOf(i)] : need[i]));
+function countSegs(board: Board): Seg[] {
+  const [ready, building, testing, needsYou, done] = boardColumns(board, "board").map((c) => c.count);
+  const segs: Seg[] = [];
+  const add = (count: number, label: string, fg: Tone): void => {
+    if (segs.length > 0) segs.push({ text: "  " });
+    segs.push({ text: String(count), style: { fg, bold: true } }, { text: ` ${label}`, style: { fg: "faint" } });
+  };
+  add(ready, "ready", "cyan");
+  add(building, "building", "accent");
+  add(testing, "testing", "yellow");
+  add(needsYou, "need you", needsYou > 0 ? "red" : "faint");
+  add(done, "done", "green");
+  const backlog = backlogCount(board);
+  if (backlog > 0) add(backlog, "backlog", "dim");
+  return segs;
 }
 
-/** Widths of the columns: an empty one takes its heading and count, the others share the rest. Headings turn short when a full one does not fit. */
-function layout(columns: Column[], total: number): { widths: number[]; short: boolean } {
-  const avail = total - (columns.length - 1);
-  let widths = share(avail, columns.length);
-  for (const short of [false, true]) {
-    const need = neededWidths(columns, short);
-    widths = fitWidths(columns, avail, need);
-    if (widths.every((w, i) => w >= need[i]) || short) return { widths, short };
-  }
-  return { widths, short: true };
+/** The `meto` pill, the project and its branch; the counts on the right when they fit. */
+function topBar(canvas: Canvas, board: Board): void {
+  let x = canvas.put(1, 0, " meto ", { fg: "pill", bg: "accent", bold: true });
+  x = canvas.put(x + 1, 0, board.project, { fg: "text", bold: true });
+  if (board.branch) x = canvas.put(x + 1, 0, `· ${board.branch}`, { fg: "faint" });
+  const counts = countSegs(board);
+  const right = canvas.width - 1 - segWidth(counts);
+  if (right >= x + 2) canvas.line(right, 0, counts);
 }
 
-/** One cell of `size` columns: a marker (">" on the selected card's ID), the text, a space before the next separator. */
-function renderCell(cell: Cell, size: number, color: boolean, kind: Kind = cell.kind): string {
-  const marker = cell.selected && cell.kind === "id" ? ">" : " ";
-  const text = pad(cell.text, size - 2);
-  if (!color) return `${marker}${text} `;
-  const painted = `${marker}${paint(text, kind)} `;
-  return cell.selected ? sgr(painted, "inverse") : painted;
-}
-
-/** "Needs you 1", with the name cut before the count is. */
-function label(column: Column, size: number): string {
+/** Name, subtitle when it fits, count on the right, and the underline: violet under the selection, red under a busy Needs you. */
+function heading(canvas: Canvas, column: Column, place: Place, look: { selected: boolean; hot: boolean }): void {
   const count = String(column.count);
-  if (width(column.title) + 1 + count.length <= size) return `${column.title} ${count}`;
-  return `${cutEnd(column.title, size - count.length - 1)} ${count}`;
+  const empty = column.cards.length === 0;
+  const full = width(column.title) + 1 + count.length <= place.w;
+  const name = cutEnd(full ? column.title : (SHORT[column.title] ?? column.title), place.w - count.length - 1);
+  const end = canvas.put(place.x, 2, name, { fg: look.hot ? "red" : empty ? "dim" : "text", bold: !empty });
+  const sub = column.subtitle ?? "";
+  if (!empty && full && sub && end + 1 + width(sub) + 2 + count.length <= place.x + place.w) canvas.put(end + 1, 2, sub, { fg: "faint" });
+  canvas.put(place.x + place.w - count.length, 2, count, { fg: look.hot ? "red" : "faint" });
+  canvas.put(place.x, 3, "─".repeat(place.w), { fg: look.selected ? "accent" : look.hot ? "redLine" : "line" });
 }
 
-function header(board: Board, view: View, size: number): string {
-  const left = `${board.project} · backlog ${backlogCount(board)}`;
-  const right = view === "board" ? "arrows move · enter open · b backlog · q quit" : "b board · q quit";
-  const gap = size - width(left) - width(right);
-  return gap >= 3 ? left + " ".repeat(gap) + right : cutEnd(left, size);
-}
-
-const more = (text: string): Cell => ({ text, kind: "more", selected: false });
-
-/** The cards with a blank line between each two, cut to `height` lines so that the selected card stays in view. */
-function windowed(cards: Cell[][], selected: number, height: number): Cell[] {
-  const joined = (list: Cell[][]): Cell[] => list.flatMap((c, i) => (i === 0 ? c : [BLANK, ...c]));
-  if (joined(cards).length <= height) return joined(cards);
-  let start = 0;
-  while (start < selected && joined(cards.slice(start, selected + 1)).length + 2 > height) start++;
-  const shown: Cell[] = start > 0 ? [more(`↑ ${start} more`)] : [];
-  let end = start;
-  for (; end < cards.length; end++) {
-    const gap = end > start ? 1 : 0;
-    const reserve = end < cards.length - 1 ? 1 : 0;
-    if (shown.length + gap + cards[end].length + reserve > height) break;
-    if (gap) shown.push(BLANK);
-    shown.push(...cards[end]);
+/** The cards that fit between `top` and `bottom`, scrolled so that the selected one is in view, with "↑ n more" and "↓ n more". */
+function drawColumn(canvas: Canvas, column: Column, place: Place, stack: Stack, selected: number, area: { top: number; bottom: number }): void {
+  const { heights } = stack;
+  const rowsFor = (a: number, b: number): number => heights.slice(a, b + 1).reduce((sum, h) => sum + h + 1, -1);
+  let first = 0;
+  while (first < selected && rowsFor(first, selected) > area.bottom - area.top + 1) first++;
+  const end = place.x + place.w;
+  if (first > 0) canvas.put(place.x + 1, area.top - 1, `↑ ${first} more`, { fg: "faint" }, end);
+  let y = area.top;
+  let k = first;
+  for (; k < column.cards.length; k++) {
+    if (k > first && y + heights[k] - 1 > area.bottom) break;
+    const look = { selected: k === selected, faded: column.cards[k].status === "done" && k !== selected };
+    drawCard(canvas, { x: place.x, y, w: place.w, bottom: area.bottom }, stack.lines[k], look);
+    y += heights[k] + 1;
   }
-  if (end === start && start < cards.length) shown.push(...cards[start].slice(0, Math.max(height - shown.length - 1, 0)));
-  if (end < cards.length) shown.push(more(`↓ ${cards.length - end} more`));
-  return shown.slice(0, height);
+  if (k < column.cards.length) canvas.put(place.x + 1, area.bottom + 1, `↓ ${column.cards.length - k} more`, { fg: "faint" }, end);
 }
 
-function columnBody(column: Column, size: number, selected: number, height: number): Cell[] {
-  const cards = column.cards.map((slice, i) => cardLines(slice, size - 2, column.waiting?.get(slice.id)).map((l) => ({ ...l, selected: i === selected })));
-  return windowed(cards, selected, height);
+function footer(canvas: Canvas, view: View, now: Date, live: boolean): void {
+  const y = canvas.height - 1;
+  const end = canvas.put(1, y, cutEnd(KEYS[view], canvas.width - 2), { fg: "faint" });
+  const time = `${live ? "live · " : ""}${now.toTimeString().slice(0, 5)}`;
+  const at = canvas.width - 1 - width(time);
+  if (at >= end + 2) canvas.put(at, y, time, { fg: "faint" });
 }
 
-/** The board as lines of text: header, column titles, a rule, then the cards. No line is wider than `size.columns`, and there are at most `size.rows` lines. */
+const message = (text: string, size: Size): string[] => [cutEnd(text, size.columns)].slice(0, Math.max(Math.min(size.rows, 1), 0));
+
+/**
+ * The board as lines of text, one per row: `size.rows` of them, or as many as the cards need when rows is Infinity.
+ * No line is wider than `size.columns`. With colour off there is no escape code in it.
+ */
 export function renderFrame(board: Board, size: Size, selection: Selection, options: FrameOptions = {}): string[] {
-  const color = options.color ?? false;
   const sel = normalize(board, selection);
   const columns = boardColumns(board, sel.view);
-  const { widths, short } = layout(columns, size.columns);
-  if (Math.min(...widths) < MIN_COLUMN) return [cutEnd(TOO_NARROW, size.columns)].slice(0, size.rows);
+  const places = layout(columns, size.columns);
+  if (!places) return message(TOO_NARROW, size);
+  const now = options.now ?? new Date();
+  const stacks = columns.map((c, i) => stackOf(c, places[i].w, board, now));
+  const rows = Number.isFinite(size.rows) ? size.rows : TOP + Math.max(0, ...stacks.map((s) => s.total)) + BELOW;
+  if (Number.isFinite(size.rows) && rows < MIN_ROWS) return message(TOO_SHORT, size);
 
-  const head = header(board, sel.view, size.columns);
-  const lines = [
-    color ? sgr(head, "bold") : head,
-    columns.map((c, i) => renderCell({ text: label(heading(c, short), widths[i] - 2), kind: "title", selected: false }, widths[i], color, "head")).join(SEP),
-    widths.map((w) => "─".repeat(w)).join("┼"),
-  ];
-  const height = size.rows - lines.length;
-  const bodies = columns.map((c, i) => columnBody(c, widths[i], i === sel.column ? sel.card : -1, height));
-  const tallest = Math.max(0, ...bodies.map((b) => b.length));
-  for (let row = 0; row < tallest; row++) {
-    lines.push(bodies.map((b, i) => renderCell(b[row] ?? BLANK, widths[i], color)).join(SEP));
-  }
-  return lines.slice(0, Math.max(size.rows, 0));
+  const canvas = new Canvas(size.columns, rows);
+  topBar(canvas, board);
+  const area = { top: TOP, bottom: rows - 1 - BELOW };
+  columns.forEach((c, i) => {
+    const selected = i === sel.column && c.cards.length > 0;
+    heading(canvas, c, places[i], { selected, hot: c.title === "Needs you" && c.cards.length > 0 });
+    drawColumn(canvas, c, places[i], stacks[i], selected ? sel.card : -1, area);
+  });
+  footer(canvas, sel.view, now, options.live ?? false);
+  return canvas.lines(colorMode(options.color ?? false, options.env ?? process.env));
 }

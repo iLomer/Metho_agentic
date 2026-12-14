@@ -240,10 +240,11 @@ describe("meto-cli binary", () => {
     expect(run.stderr).toBe("");
     expect(run.code).toBe(0);
     const lines = run.stdout.split(/\r?\n/);
-    expect(lines[0]).toContain("backlog 1");
-    expect(lines.filter((l) => /^[─┼]+$/.test(l))).toHaveLength(1);
-    expect(run.stdout).toContain("Ready 1");
-    expect(run.stdout).toContain("slice-001");
+    expect(lines[0]).toMatch(/^ {2}meto {2}\S+.*1 ready .*1 backlog$/);
+    expect(lines.filter((l) => /^ ─+ {2}─/.test(l))).toHaveLength(1);
+    expect(lines.find((l) => l.includes("Ready"))).toMatch(/Ready todo +1/);
+    expect(run.stdout).toContain("│  ● 001");
+    expect(run.stdout).toContain("ready to build");
     expect(run.stdout).not.toContain("\u001b");
     expect(meto(["--help"], dir).stdout).toContain("board");
     expect(meto(["board", "--bogus"], dir).code).toBe(1);

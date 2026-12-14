@@ -1,13 +1,33 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { readBoard } from "../../../src/cli/commands/board.js";
-import type { Board } from "../../../src/cli/board/columns.js";
 import { renderFrame } from "../../../src/cli/board/frame.js";
-import { applyKey, initialSelection, readKeys, type Selection } from "../../../src/cli/board/keys.js";
-
-const WIDE = { columns: 160, rows: 80 };
+import { initialSelection } from "../../../src/cli/board/keys.js";
+import {
+  BASIC,
+  DOWN,
+  NOW,
+  RIGHT,
+  TRUECOLOR,
+  cards,
+  column,
+  columnCells,
+  decode,
+  everyStatus,
+  frameOf,
+  headings,
+  numbers,
+  press,
+  screenWidth,
+  spans,
+  stripAnsi,
+  styleOf,
+  underlineRow,
+  writeSlice,
+} from "../../helpers/board-frame.js";
 
 let root: string;
 
@@ -17,237 +37,176 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true });
 });
 
-const slice = (id: string, status: string, extra = "") => `# ${id} — Title of ${id}\n**Status:** ${status}\n${extra}`;
-
-async function write(id: string, status: string, extra = ""): Promise<void> {
-  const folder = status === "done" ? "ai/slices/done" : "ai/slices";
-  await writeFile(join(root, folder, `${id}.md`), slice(id, status, extra));
+/** The escape parameters of a card's top-left corner, found by the number on its first line. */
+function cornerStyle(frame: string[], name: string, number: string): string[] {
+  const rows = columnCells(frame, name);
+  const head = rows.findIndex((r) => r.text.includes(`● ${number}`));
+  expect(head).toBeGreaterThan(1);
+  const top = rows[head - 2];
+  expect(top.text.trim().startsWith("╭")).toBe(true);
+  return top.styles[top.text.indexOf("╭")].split(";");
 }
 
-/** One of each status, two ready. */
-async function everyStatus(): Promise<void> {
-  await write("slice-001", "backlog");
-  await write("slice-002", "todo");
-  await write("slice-003", "todo");
-  await write("slice-004", "in-progress");
-  await write("slice-005", "testing");
-  await write("slice-006", "blocked", "**Blocker:** which date format?\n");
-  await write("slice-010", "done");
-  await write("slice-011", "done");
-  await write("slice-012", "done");
-}
+describe("board layout", () => {
+  it("shrinks empty columns to their heading and count, and the others share the rest, at most 40 each", async () => {
+    await writeSlice(root, "slice-002", "todo");
+    await writeSlice(root, "slice-010", "done");
+    const wide = await frameOf(root, { columns: 200, rows: 40 });
+    expect(headings(wide)).toEqual(["Ready todo 1", "Building 0", "Testing 0", "Needs you 0", "Done passed 1"]);
+    expect(spans(wide).map(([a, b]) => b - a)).toEqual([40, 11, 10, 12, 40]);
 
-const isRule = (line: string): boolean => /^[─┼]+$/.test(line);
+    const narrow = await frameOf(root, { columns: 80, rows: 40 });
+    expect(spans(narrow).map(([a, b]) => b - a)).toEqual([18, 11, 10, 12, 18]);
 
-/** The column titles row: the line above the rule. */
-function titleRow(frame: string[]): number {
-  const i = frame.findIndex(isRule) - 1;
-  expect(i).toBeGreaterThanOrEqual(0);
-  return i;
-}
+    await everyStatus(root);
+    const full = await frameOf(root, { columns: 120, rows: 40 });
+    expect(spans(full).map(([a, b]) => b - a)).toEqual([22, 22, 22, 22, 22]);
+  });
 
-const titles = (frame: string[]): string[] => frame[titleRow(frame)].split("│").map((c) => c.trim());
+  it("shows the meto pill, project, branch and counts on top, and the keys and the time at the foot", async () => {
+    await everyStatus(root);
+    await writeSlice(root, "slice-007", "backlog");
+    await writeFile(join(root, "gitconfig"), "");
+    vi.stubEnv("GIT_CONFIG_GLOBAL", join(root, "gitconfig"));
+    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["symbolic-ref", "HEAD", "refs/heads/feature-x"], { cwd: root });
+    const frame = await frameOf(root, { columns: 160, rows: 40 }, { now: new Date(2026, 11, 14, 9, 5), live: true });
+    expect(frame[0]).toMatch(new RegExp(`^  meto  ${basename(root)} · feature-x +2 ready  1 building  1 testing  1 need you  3 done  2 backlog$`));
+    expect(frame.at(-1)).toMatch(/^ ←→ column {2}↑↓ card {2}enter open {2}b backlog {2}o edit {2}q quit +live · 09:05$/);
 
-/** The non-blank text of one column, top to bottom, read under its title. */
-function column(frame: string[], name: string): string[] {
-  const row = titleRow(frame);
-  const i = titles(frame).findIndex((t) => t.startsWith(name));
-  expect(i).toBeGreaterThanOrEqual(0);
-  return frame
-    .slice(row + 1)
-    .filter((l) => !isRule(l))
-    .map((l) => (l.split("│")[i] ?? "").trim())
-    .filter((c) => c !== "");
-}
+    const colours = await frameOf(root, { columns: 160, rows: 40 }, BASIC);
+    expect(styleOf(colours, "1 need you")).toEqual(["0", "1", "31"]);
+    expect(styleOf(colours, "1 testing")).toEqual(["0", "1", "33"]);
+  });
 
-/** The selection after the terminal sends `input` (raw bytes, as a keypress arrives). */
-const press = (board: Board, selection: Selection, input: string): Selection =>
-  readKeys(input).reduce((sel, key) => applyKey(board, sel, key), selection);
+  it("underlines the selected column in violet and a Needs you column holding a card in red", async () => {
+    await everyStatus(root);
+    const frame = await frameOf(root, undefined, BASIC, RIGHT);
+    const { styles } = decode(frame[underlineRow(frame)]);
+    const under = (name: string): string[] => styles[spans(frame)[headings(frame).findIndex((h) => h.startsWith(name))][0]].split(";");
+    expect(under("Building")).toEqual(["0", "95"]);
+    expect(under("Needs you")).toEqual(["0", "31"]);
+    expect(under("Ready")).toEqual(["0", "90"]);
+  });
 
-async function frameOf(size = WIDE): Promise<string[]> {
-  const board = await readBoard(root);
-  return renderFrame(board, size, initialSelection(board));
-}
+  it("draws done cards faded, newest first; the selected card has a violet border and is never faded", async () => {
+    await everyStatus(root);
+    const frame = await frameOf(root, undefined, BASIC, RIGHT.repeat(4) + DOWN);
+    expect(numbers(frame, "Done")).toEqual(["012", "011", "010"]);
+    const done = columnCells(frame, "Done");
+    const title = (n: string): string[] => {
+      const row = done.find((r) => r.text.includes(`Title of slice-${n}`))!;
+      return row.styles[row.text.indexOf("Title")].split(";");
+    };
+    expect(title("012")).toContain("2");
+    expect(title("010")).toContain("2");
+    expect(title("011")).not.toContain("2");
+    expect(cornerStyle(frame, "Done", "011")).toEqual(["0", "95"]);
+    expect(cornerStyle(frame, "Done", "012")).toEqual(["0", "2", "90"]);
+    expect(cornerStyle(frame, "Ready", "002")).toEqual(["0", "90"]);
 
-describe("board in a narrow terminal", () => {
-  const stripAnsi = (s: string): string => s.replace(/\u001b\[[0-9;]*m/g, "");
-  /** Columns on screen: the CJK characters used below take two, everything else one. */
-  const screenWidth = (s: string): number => [...stripAnsi(s)].reduce((w, ch) => w + (/[　-鿿]/.test(ch) ? 2 : 1), 0);
-  /** Screen columns where each separator sits. */
-  const separators = (line: string): number[] => {
-    const at: number[] = [];
-    let w = 0;
-    for (const ch of stripAnsi(line)) {
-      if (ch === "│" || ch === "┼") at.push(w);
-      w += screenWidth(ch);
-    }
-    return at;
-  };
+    const truecolor = await frameOf(root, undefined, TRUECOLOR, RIGHT.repeat(4) + DOWN);
+    expect(cornerStyle(truecolor, "Done", "011").join(";")).toBe("0;38;2;139;124;246");
+  });
+
+  it("scrolls a column taller than the screen to keep the selection in view, with ↑ n more and ↓ n more", async () => {
+    for (let n = 40; n < 52; n++) await writeSlice(root, `slice-0${n}`, "todo");
+    const board = await readBoard(root);
+    const size = { columns: 60, rows: 16 };
+    const first = renderFrame(board, size, initialSelection(board), { now: NOW });
+    expect(first).toHaveLength(16);
+    expect(numbers(first, "Ready")[0]).toBe("040");
+    expect(column(first, "Ready").at(-1)).toMatch(/^↓ \d+ more$/);
+
+    const last = renderFrame(board, size, press(board, initialSelection(board), DOWN.repeat(11)), { now: NOW, ...BASIC });
+    expect(last).toHaveLength(16);
+    expect(column(last, "Ready")[0]).toMatch(/^↑ \d+ more$/);
+    expect(numbers(last, "Ready")).toContain("051");
+    expect(numbers(last, "Ready")).not.toContain("040");
+    expect(column(last, "Ready").some((l) => l.startsWith("↓"))).toBe(false);
+    expect(cornerStyle(last, "Ready", "051")).toContain("95");
+  });
+
+  it("draws the backlog's cards the same way", async () => {
+    await everyStatus(root);
+    await writeSlice(root, "slice-007", "backlog", "**Size:** S | **Model:** haiku\n");
+    const frame = await frameOf(root, undefined, {}, "b");
+    expect(headings(frame)).toEqual(["Backlog 2"]);
+    expect(cards(frame, "Backlog")).toEqual([["● 001", "Title of slice-001"], ["● 007 · S · haiku", "Title of slice-007"]]);
+    expect(frame.at(-1)).toMatch(/b board/);
+  });
+});
+
+describe("board colour and width", () => {
+  const CJK = "日本語のタイトルはとても長いです";
 
   async function crowded(): Promise<void> {
-    await everyStatus();
-    const long = "A very long slice title that cannot possibly fit in a narrow column";
+    await everyStatus(root);
+    const long = "A very long slice title that cannot possibly fit in a narrow column at all, not even close";
     await writeFile(
       join(root, "ai/slices/Lom_Slice-0593.md"),
-      `# Lom_Slice-0593 — ${long}\n**Status:** testing\n**Epic:** E12-search-and-filters\n\n## History\n- Round 12: gate PASS (g.md); score CONDITIONAL PASS (s.md)\n`,
+      `# Lom_Slice-0593 — ${long}\n**Status:** testing\n**Epic:** E12-search-and-filters\n**Size:** XL | **Model:** opus\n\n## History\n- Round 12: gate PASS (g.md); score CONDITIONAL PASS (s.md)\n`,
     );
-    await writeFile(join(root, "ai/slices/Lom_Slice-0594.md"), "# Lom_Slice-0594 — 日本語のタイトルはとても長いです\n**Status:** todo\n");
-    await write("slice-006", "blocked", "**Blocker:** a-single-word-blocker-that-is-much-longer-than-any-column-could-ever-be and more\n");
+    await writeFile(join(root, "ai/slices/Lom_Slice-0594.md"), `# Lom_Slice-0594 — ${CJK}${CJK}\n**Status:** todo\n**Blocked by:** Lom_Slice-0593, slice-004, slice-005\n`);
+    await writeSlice(root, "slice-006", "blocked", "**Blocker:** a-single-word-blocker-that-is-much-longer-than-any-column-could-ever-be and more\n");
   }
 
-  it("at 60 columns every line of the frame fits the width, in colour too", async () => {
+  it("uses 24-bit colour with COLORTERM truecolor or 24bit, only the basic 16 colours without it, and no escape codes with colour off", async () => {
+    await crowded();
+    const params = (frame: string[]): string[] => [...frame.join("\n").matchAll(/\u001b\[([0-9;]*)m/g)].flatMap((m) => m[1].split(";"));
+    for (const value of ["truecolor", "24bit"]) {
+      const frame = await frameOf(root, undefined, { color: true, env: { COLORTERM: value } });
+      expect(frame.join("\n")).toMatch(/\u001b\[[0-9;]*38;2;\d+;\d+;\d+/);
+    }
+    const basic = await frameOf(root, undefined, { color: true, env: { COLORTERM: "" } });
+    const allowed = new Set(["0", "1", "2", "22", "39", "49", ...Array.from({ length: 8 }, (_, i) => [30 + i, 40 + i, 90 + i, 100 + i].map(String)).flat()]);
+    expect(params(basic).length).toBeGreaterThan(0);
+    expect(params(basic).filter((p) => !allowed.has(p))).toEqual([]);
+    expect((await frameOf(root, undefined, { color: false, env: { COLORTERM: "truecolor" } })).join("\n")).not.toContain("\u001b");
+
+    vi.stubEnv("COLORTERM", "truecolor");
+    const fromEnv = renderFrame(await readBoard(root), { columns: 120, rows: 40 }, initialSelection(await readBoard(root)), { color: true });
+    expect(fromEnv.join("\n")).toContain("38;2;");
+  });
+
+  it("at 60 and at 200 columns every line fits the width, in every view, plain and in colour", async () => {
     await crowded();
     const board = await readBoard(root);
-    const size = { columns: 60, rows: 40 };
-    let sel = initialSelection(board);
-    for (const keys of ["", "\u001b[C", "\u001b[C\u001b[C", "\u001b[C", "b"]) {
-      sel = press(board, sel, keys);
-      for (const color of [false, true]) {
-        const frame = renderFrame(board, size, sel, { color });
-        expect(frame.length).toBeGreaterThan(3);
-        for (const line of frame) expect(screenWidth(line), line).toBeLessThanOrEqual(60);
+    for (const columns of [60, 200]) {
+      for (const rows of [16, 40, Infinity]) {
+        let sel = initialSelection(board);
+        for (const keys of ["", RIGHT, RIGHT, RIGHT + DOWN, RIGHT, "b", DOWN]) {
+          sel = press(board, sel, keys);
+          for (const options of [{}, BASIC, TRUECOLOR]) {
+            const frame = renderFrame(board, { columns, rows }, sel, { now: NOW, ...options });
+            if (Number.isFinite(rows)) expect(frame).toHaveLength(rows);
+            for (const line of frame) expect(screenWidth(line), stripAnsi(line)).toBeLessThanOrEqual(columns);
+          }
+        }
       }
     }
   });
 
-  it("keeps the columns aligned on every line", async () => {
-    await crowded();
-    const board = await readBoard(root);
-    const frame = renderFrame(board, { columns: 60, rows: 40 }, initialSelection(board), { color: true });
-    const rule = frame.findIndex((l) => /^[─┼]+$/.test(l));
-    const expected = separators(frame[rule]);
-    expect(expected).toHaveLength(4);
-    for (const line of frame.slice(rule - 1)) expect(separators(line), line).toEqual(expected);
+  it("at 60 columns drops the subtitles, shortens a heading that does not fit, and keeps every card boxed", async () => {
+    await everyStatus(root);
+    const frame = await frameOf(root, { columns: 60, rows: 40 });
+    expect(headings(frame)).toEqual(["Ready 2", "Building 1", "Testing 1", "You 1", "Done 3"]);
+    expect(numbers(frame, "Ready")).toEqual(["002", "003"]);
+    expect(cards(frame, "Done")).toHaveLength(3);
   });
 
-  it("never draws more lines than the terminal has rows, and keeps the selected card in view", async () => {
-    for (let n = 40; n < 52; n++) await write(`slice-0${n}`, "todo");
-    const board = await readBoard(root);
-    const size = { columns: 60, rows: 16 };
-    let sel = initialSelection(board);
-    expect(renderFrame(board, size, sel).length).toBeLessThanOrEqual(16);
-    sel = press(board, sel, "\u001b[B".repeat(11));
-    const frame = renderFrame(board, size, sel);
-    expect(frame.length).toBeLessThanOrEqual(16);
-    const cells = frame.map((l) => l.split("│")[0].trim());
-    expect(cells).toContain(">slice-051");
-    expect(cells.some((c) => /^↑ \d+ more$/.test(c))).toBe(true);
-    expect(cells).not.toContain("slice-040");
-  });
-
-  it("says so instead of drawing columns too narrow for a card", async () => {
-    await everyStatus();
-    const board = await readBoard(root);
-    const frame = renderFrame(board, { columns: 20, rows: 10 }, initialSelection(board));
-    expect(frame).toHaveLength(1);
-    expect(frame[0].length).toBeLessThanOrEqual(20);
-    expect(frame[0]).toMatch(/^meto board: widen/);
-  });
-});
-
-describe("board keys", () => {
-  const UP = "\u001b[A";
-  const DOWN = "\u001b[B";
-  const RIGHT = "\u001b[C";
-  const LEFT = "\u001b[D";
-
-  /** The ID the frame marks as selected. */
-  function selected(board: Board, selection: Selection): string | undefined {
-    const cells = renderFrame(board, WIDE, selection).flatMap((l) => l.split("│").map((c) => c.trim()));
-    const marked = cells.filter((c) => c.startsWith(">"));
-    expect(marked.length).toBeLessThanOrEqual(1);
-    return marked[0]?.slice(1);
-  }
-
-  it("arrows move the selection across cards and columns and stay in bounds", async () => {
-    await everyStatus();
-    const board = await readBoard(root);
-    let sel = initialSelection(board);
-    expect(selected(board, sel)).toBe("slice-002");
-    sel = press(board, sel, DOWN);
-    expect(selected(board, sel)).toBe("slice-003");
-    sel = press(board, sel, DOWN + DOWN);
-    expect(selected(board, sel)).toBe("slice-003");
-    sel = press(board, sel, RIGHT);
-    expect(selected(board, sel)).toBe("slice-004");
-    sel = press(board, sel, RIGHT + RIGHT);
-    expect(selected(board, sel)).toBe("slice-006");
-    sel = press(board, sel, RIGHT.repeat(5) + DOWN.repeat(5));
-    expect(selected(board, sel)).toBe("slice-010");
-    sel = press(board, sel, UP.repeat(9));
-    expect(selected(board, sel)).toBe("slice-012");
-    sel = press(board, sel, LEFT.repeat(9) + UP);
-    expect(selected(board, sel)).toBe("slice-002");
-    expect(press(board, sel, "\u001bOC")).toEqual(press(board, sel, RIGHT));
-    expect(press(board, sel, "xz?")).toEqual(sel);
-  });
-
-  it("arrows skip empty columns, and an empty board has nothing selected", async () => {
-    await write("slice-004", "in-progress");
-    await write("slice-006", "blocked", "**Blocker:** a question\n");
-    const board = await readBoard(root);
-    let sel = initialSelection(board);
-    expect(selected(board, sel)).toBe("slice-004");
-    sel = press(board, sel, RIGHT);
-    expect(selected(board, sel)).toBe("slice-006");
-    expect(selected(board, press(board, sel, LEFT))).toBe("slice-004");
-
-    await rm(join(root, "ai/slices"), { recursive: true });
-    const empty = await readBoard(root);
-    const none = press(empty, initialSelection(empty), UP + RIGHT + DOWN + LEFT + "b" + DOWN);
-    expect(selected(empty, none)).toBeUndefined();
-  });
-});
-
-
-describe("board uses its width", () => {
-  const long40 = "Make the export keep the old column order";
-  const cells = (frame: string[]): string[] => frame.flatMap((l) => l.split("│").map((c) => c.trim()));
-
-  it("shows a 40-character title whole at 140 columns with two empty columns", async () => {
-    const title = long40.slice(0, 40).trim();
-    await writeFile(join(root, "ai/slices/slice-001.md"), `# slice-001 — ${title}\n**Status:** todo\n`);
-    await write("slice-002", "in-progress");
-    await write("slice-003", "testing");
-    const frame = await frameOf({ columns: 140, rows: 40 });
-    expect(title.length).toBeGreaterThanOrEqual(38);
-    expect(cells(frame)).toContain(title);
-  });
-
-  it("wraps a title too long for one line onto a second line, and cuts only after that", async () => {
-    const title = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon";
-    await writeFile(join(root, "ai/slices/slice-001.md"), `# slice-001 — ${title}\n**Status:** todo\n`);
-    await write("slice-004", "blocked");
-    const frame = await frameOf({ columns: 100, rows: 40 });
-    const ready = column(frame, "Ready").map((c) => c.replace(/^>/, ""));
-    expect(ready[0]).toBe("slice-001");
-    expect(ready[1]).toMatch(/^alpha beta/);
-    expect(ready[1]).not.toMatch(/…$/);
-    expect(ready[2]).toMatch(/…$/);
-    expect(ready).toHaveLength(3);
-    const short = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi";
-    await writeFile(join(root, "ai/slices/slice-001.md"), `# slice-001 — ${short}\n**Status:** todo\n`);
-    const second = column(await frameOf({ columns: 100, rows: 40 }), "Ready").map((c) => c.replace(/^>/, ""));
-    expect(second.join(" ")).toContain(short);
-  });
-
-  it("makes an empty column no wider than its heading and count", async () => {
-    await write("slice-002", "todo");
-    const frame = await frameOf({ columns: 140, rows: 40 });
-    const row = frame[titleRow(frame)].split("│");
-    expect(row[1]).toBe(" Building 0 ");
-    expect(row[2]).toBe(" Testing 0 ");
-    expect(row[3]).toBe(" Needs you 0 ");
-    expect(row[4]).toBe(" Done 0 ");
-  });
-
-  it("at 60 columns shows every heading in full with short names and fits the width", async () => {
-    await everyStatus();
-    const frame = await frameOf({ columns: 60, rows: 40 });
-    expect(titles(frame)).toEqual(["Ready 2", "Build 1", "Test 1", "You 1", "Done 3"]);
-    for (const line of frame) expect(line.length).toBeLessThanOrEqual(60);
+  it("says so instead of drawing columns too narrow or too short for a card", async () => {
+    await everyStatus(root);
+    const narrow = await frameOf(root, { columns: 20, rows: 10 });
+    expect(narrow).toHaveLength(1);
+    expect(narrow[0].length).toBeLessThanOrEqual(20);
+    expect(narrow[0]).toMatch(/^meto board: widen/);
+    const short = await frameOf(root, { columns: 120, rows: 8 });
+    expect(short).toEqual(["meto board: make the terminal taller to see the board"]);
   });
 });

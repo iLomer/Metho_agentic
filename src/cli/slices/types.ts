@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "./history.js";
+import type { HistoryEntry, ScoreResult } from "./history.js";
 
 export type SliceStatus = "backlog" | "todo" | "in-progress" | "testing" | "blocked" | "done";
 
@@ -28,6 +28,8 @@ export interface Slice {
   budgetRound: number;
   /** Date from the `Validated:` line the move to done writes. */
   validated: string | undefined;
+  /** The result on that line: a CONDITIONAL PASS shows as notes on the board. */
+  validatedResult: ScoreResult | undefined;
 }
 
 export interface ParsedSlice {

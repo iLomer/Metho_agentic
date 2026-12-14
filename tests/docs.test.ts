@@ -24,6 +24,10 @@ describe("README", () => {
     expect(readme).toContain("`$VISUAL`");
     expect(readme).not.toContain("opens its session");
   });
+  it("README describes the board's cards, their round badges and its colours", () => {
+    const board = readme.split("\n").find((l) => l.startsWith("| `meto-cli board`")) ?? "";
+    for (const t of ["rounded box", "gate and review badge", "`COLORTERM`", "`truecolor`", "16 colours", "selected card's slice file"]) expect(board).toContain(t);
+  });
   it("README does not tell users to set a Status line or a FAILED VALIDATION note by hand", () => {
     expect(readme).not.toContain("one-word edit");
     expect(readme).not.toContain("`FAILED VALIDATION` note");

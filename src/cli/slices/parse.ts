@@ -1,6 +1,6 @@
 import type { ParsedSlice, SliceStatus } from "./types.js";
 import { OPEN_STATUSES } from "./types.js";
-import { budgetRound, currentRound, parseCommits, parseHistory, parseValidated } from "./history.js";
+import { budgetRound, currentRound, parseCommits, parseHistory, parseValidated, parseValidatedResult } from "./history.js";
 
 const TITLE_RE = /^#\s+(\S+)\s+(?:—|--|-)\s+(.+)$/;
 /** `**Key:** value` or `**Key**: value`, several per line separated by `|`. */
@@ -99,6 +99,7 @@ export function parseSliceFile(md: string, file: string, inDone: boolean): Parse
       round: currentRound(history),
       budgetRound: budgetRound(history),
       validated: parseValidated(lines),
+      validatedResult: parseValidatedResult(lines),
     },
     problems,
   };

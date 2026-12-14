@@ -4,15 +4,20 @@ import { renderFrame } from "../board/frame.js";
 import { initialSelection } from "../board/keys.js";
 import { openBoard } from "../board/herdr.js";
 import { runLive } from "../board/live.js";
+import { readFileRounds } from "../board/rounds.js";
+import { currentBranch } from "../git.js";
 import { findProjectRoot } from "../project-root.js";
 import { readSlices } from "../slices/read.js";
 
 /** Width of the one frame printed when the output is not a terminal. */
 const PLAIN_COLUMNS = 100;
 
-/** The project's slices, read for the board; the project is named after its folder. */
+/** The project's slices and the rounds their files show, read for the board; the project is named after its folder. */
 export async function readBoard(root: string): Promise<Board> {
-  return { project: basename(root), slices: await readSlices(root) };
+  const slices = await readSlices(root);
+  const ids = [...slices.open, ...slices.done].map((s) => s.id);
+  const [branch, rounds] = await Promise.all([currentBranch(root), readFileRounds(root, ids)]);
+  return { project: basename(root), branch, slices, rounds };
 }
 
 /** `meto board`: the live Board on a terminal; anywhere else, one plain frame. */

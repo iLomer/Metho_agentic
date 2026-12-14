@@ -33,6 +33,8 @@ const ENTER = "\u001b[?1049h\u001b[?25l";
 const LEAVE = "\u001b[?25h\u001b[?1049l";
 /** File events come in bursts (a commit, an editor save): read once they settle. */
 const SETTLE_MS = 100;
+/** The board redraws this often anyway, so build times and the clock stay current. */
+const TICK_MS = 30_000;
 const SIGNALS: readonly [NodeJS.Signals, number][] = [
   ["SIGINT", 130],
   ["SIGTERM", 143],
@@ -68,6 +70,7 @@ class LiveBoard {
   private suspended = false;
   private watchers: FSWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;
+  private ticker: NodeJS.Timeout | undefined;
   private closed = false;
   private labelled = "";
   /** Label reports go one after another, so an older one never lands last. */
@@ -101,6 +104,7 @@ class LiveBoard {
       input.resume();
       output.on("resize", this.onResize);
       for (const [signal, handler] of this.onSignals) process.on(signal, handler);
+      this.ticker = setInterval(() => this.draw(), TICK_MS);
       this.draw();
     });
   }
@@ -126,7 +130,7 @@ class LiveBoard {
     const { output } = this.io;
     const size = { columns: output.columns || 80, rows: output.rows || 24 };
     try {
-      const lines = this.detail ? renderDetail(this.detail, size, { color: true }) : renderFrame(this.board, size, this.selection, { color: true });
+      const lines = this.detail ? renderDetail(this.detail, size, { color: true }) : renderFrame(this.board, size, this.selection, { color: true, live: true });
       // Each line erases its row first; rows below the frame are erased after it, without scrolling.
       const tail = lines.length < size.rows ? "\r\n\u001b[J" : "";
       output.write("\u001b[H" + lines.map((l) => "\u001b[2K" + l).join("\r\n") + tail);
@@ -140,6 +144,7 @@ class LiveBoard {
       if (key === "quit") return this.finish(0);
       if (this.detail) this.detailKey(key);
       else if (key === "enter") this.openCard();
+      else if (key === "open") this.openSelected();
       else this.selection = applyKey(this.board, this.selection, key);
     }
     this.draw();
@@ -147,8 +152,9 @@ class LiveBoard {
 
   private detailKey(key: Key): void {
     if (!this.detail) return;
-    if (key === "open") this.openFile(this.detail);
-    else this.detail = applyDetailKey(this.detail, key, { columns: this.io.output.columns || 80, rows: this.io.output.rows || 24 });
+    const chosen = this.detail.files[this.detail.chosen];
+    if (key !== "open") this.detail = applyDetailKey(this.detail, key, { columns: this.io.output.columns || 80, rows: this.io.output.rows || 24 });
+    else if (chosen) this.openFile(chosen.path);
   }
 
   /** Reads the selected card's files, then shows them; keys pressed meanwhile still move the board. */
@@ -166,16 +172,20 @@ class LiveBoard {
     );
   }
 
-  /** Asks the owner's editor to open the chosen file; the terminal is theirs while it runs. */
-  private openFile(detail: Detail): void {
-    const file = detail.files[detail.chosen];
-    if (!file) return;
+  /** On the board, `o` opens the selected card's slice file. */
+  private openSelected(): void {
+    const slice = selectedSlice(this.board, this.selection);
+    if (slice) this.openFile(slice.file);
+  }
+
+  /** Asks the owner's editor to open a project file; the terminal is theirs while it runs. */
+  private openFile(path: string): void {
     const { input, output } = this.io;
     this.suspended = true;
     input.off("data", this.onData);
     input.setRawMode(false);
     output.write(LEAVE);
-    this.launch(openRequest(process.env, process.platform, join(this.root, file.path))).finally(() => {
+    this.launch(openRequest(process.env, process.platform, join(this.root, path))).finally(() => {
       if (this.closed) return;
       this.suspended = false;
       output.write(ENTER);
@@ -224,6 +234,7 @@ class LiveBoard {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
+    clearInterval(this.ticker);
     for (const w of this.watchers) w.close();
     for (const [signal, handler] of this.onSignals) process.off(signal, handler);
     const { input, output } = this.io;

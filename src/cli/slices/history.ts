@@ -47,6 +47,13 @@ export function parseValidated(lines: string[]): string | undefined {
   return undefined;
 }
 
+/** The result the first `Validated:` line records (`Validated: 2026-12-14 | Result: CONDITIONAL PASS | ...`), or undefined. */
+export function parseValidatedResult(lines: string[]): ScoreResult | undefined {
+  const line = lines.find((l) => /^Validated:/.test(l));
+  const m = /\|\s*Result:\s*(CONDITIONAL PASS|PASS|FAIL)\b/i.exec(line ?? "");
+  return m ? (m[1].toUpperCase() as ScoreResult) : undefined;
+}
+
 /** Entries of the `## History` section, in file order. Lines that are not rounds or markers are ignored. */
 export function parseHistory(lines: string[]): HistoryEntry[] {
   const start = lines.findIndex((l) => /^##\s+History\s*$/i.test(l));

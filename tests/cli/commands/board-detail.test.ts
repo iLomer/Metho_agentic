@@ -236,12 +236,14 @@ describe("board detail", () => {
     expect(launched).toEqual([{ command: "myvi", args: ["-w", join(root, "ai/rubric/slice-005-gate-1.md")] }]);
     await new Promise((r) => setTimeout(r, 10));
     input.emit("data", ESC);
+    const frames = output.text.split("\u001b[H");
+    expect(frames[frames.length - 1].replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")).not.toContain("round 1 of 3");
+    // Back on the board the same card is selected: o opens its slice file.
+    input.emit("data", "o");
+    await new Promise((r) => setTimeout(r, 10));
     input.emit("data", "q");
     expect(await done).toBe(0);
-    const frames = output.text.split("\u001b[H");
-    const last = frames[frames.length - 1].replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
-    expect(last).toContain(">slice-005");
-    expect(last).not.toContain("round 1 of 3");
+    expect(launched[1]).toEqual({ command: "myvi", args: ["-w", join(root, "ai/slices/slice-005.md")] });
     vi.unstubAllEnvs();
   });
 
