@@ -21,6 +21,9 @@ export type HistoryEntry = RoundEntry | BudgetEntry;
 
 export const BUDGET_MARKER = "New budget";
 
+/** Rounds a slice gets per budget; the move that ends the last one blocks the slice. */
+export const ROUND_LIMIT = 3;
+
 const ROUND_RE = /^[-*]\s*Round\s+(\d+)\s*:(.*)$/i;
 const GATE_RE = /gate\s+(PASS|FAIL)(?:\s*\(([^)]*)\))?/i;
 const SCORE_RE = /score\s+(CONDITIONAL PASS|PASS|FAIL)(?:\s*\(([^)]*)\))?/i;
@@ -71,11 +74,16 @@ export function parseHistory(lines: string[]): HistoryEntry[] {
   return entries;
 }
 
+/** Round entries after the last budget marker, in file order. */
+export function budgetRounds(history: HistoryEntry[]): RoundEntry[] {
+  let rounds: RoundEntry[] = [];
+  for (const e of history) rounds = e.kind === "budget" ? [] : [...rounds, e];
+  return rounds;
+}
+
 /** The round the slice is in: rounds after the last budget marker, plus one. No History is round 1. */
 export function currentRound(history: HistoryEntry[]): number {
-  let count = 0;
-  for (const e of history) count = e.kind === "budget" ? 0 : count + 1;
-  return count + 1;
+  return budgetRounds(history).length + 1;
 }
 
 /** A History line for a finished round, the shape `parseHistory` reads. */

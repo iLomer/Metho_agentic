@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { runGit } from "../git.js";
 import { findProjectRoot } from "../project-root.js";
 import { readSlices } from "../slices/read.js";
+import { gateFilePath } from "../slices/round-files.js";
 
 const DOD_PATH = "ai/workflows/definition-of-done.md";
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -232,7 +233,7 @@ export async function runGate(args: string[], cwd: string): Promise<number> {
     return 1;
   }
 
-  const rel = `ai/rubric/${slice.id}-gate-${slice.round}.md`;
+  const rel = gateFilePath(slice.id, slice.round);
   const file = join(root, rel);
   try {
     const lines = (await readFile(file, "utf8")).split(/\r?\n/);
