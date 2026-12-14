@@ -148,7 +148,7 @@ class LiveBoard {
   private detailKey(key: Key): void {
     if (!this.detail) return;
     if (key === "open") this.openFile(this.detail);
-    else this.detail = applyDetailKey(this.detail, key);
+    else this.detail = applyDetailKey(this.detail, key, { columns: this.io.output.columns || 80, rows: this.io.output.rows || 24 });
   }
 
   /** Reads the selected card's files, then shows them; keys pressed meanwhile still move the board. */

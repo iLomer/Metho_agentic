@@ -8,7 +8,7 @@ import { readBoard, runBoard } from "../../../src/cli/commands/board.js";
 import type { Board } from "../../../src/cli/board/columns.js";
 import { renderFrame } from "../../../src/cli/board/frame.js";
 import { applyKey, initialSelection, readKeys, type Selection } from "../../../src/cli/board/keys.js";
-import { openRequest, readDetail, renderDetail, type Detail, type OpenRequest } from "../../../src/cli/board/detail.js";
+import { applyDetailKey, openRequest, readDetail, renderDetail, type Detail, type OpenRequest } from "../../../src/cli/board/detail.js";
 import { runLive, type LiveIo } from "../../../src/cli/board/live.js";
 
 const WIDE = { columns: 160, rows: 80 };
@@ -409,6 +409,77 @@ describe("board detail", () => {
     const detail = await detailOf("slice-006");
     expect(detail.files[detail.chosen].path).toBe("ai/slices/slice-006.md");
     expect(bodyOf(renderDetail(detail, WIDE))[0]).toBe("Blocker: which date format?");
+  });
+
+  describe("long files", () => {
+    const SMALL = { columns: 80, rows: 20 };
+    const numbered = (n: number): string => Array.from({ length: n }, (_, i) => `row ${i + 1}`).join("\n") + "\n";
+    const PGDN = "\u001b[6~";
+    const PGUP = "\u001b[5~";
+    const HOME = "\u001b[H";
+    const END = "\u001b[F";
+
+    async function longDetail(): Promise<Detail> {
+      await write("slice-007", "todo", `\n${numbered(100)}`);
+      return detailOf("slice-007");
+    }
+    const keysOn = (d: Detail, input: string): Detail =>
+      readKeys(input).reduce((cur, key) => applyDetailKey(cur, key, SMALL) ?? cur, d);
+    const body = (d: Detail): string[] => bodyOf(renderDetail(d, SMALL));
+    const marker = (d: Detail): string => body(d).find((l) => /^lines \d+–\d+ of \d+$/.test(l)) ?? "";
+
+    it("shows the first screen and a lines x-y of n line when the file does not fit", async () => {
+      const d = await longDetail();
+      const lines = renderDetail(d, SMALL);
+      expect(lines.length).toBeLessThanOrEqual(SMALL.rows);
+      expect(marker(d)).toMatch(/^lines 1–\d+ of \d+$/);
+      expect(body(d)[0]).toBe("# slice-007 — Title of slice-007");
+      expect(body(d).join("\n")).not.toContain("row 100");
+    });
+
+    it("shows no position line when the file fits", async () => {
+      await write("slice-008", "todo");
+      const d = await detailOf("slice-008");
+      expect(marker(d)).toBe("");
+    });
+
+    it("moves by page and by line, to the ends, and stays in bounds", async () => {
+      const d = await longDetail();
+      const total = Number(/of (\d+)$/.exec(marker(d))![1]);
+      const first = Number(/^lines 1–(\d+)/.exec(marker(d))![1]);
+      const lineDown = keysOn(d, "j");
+      expect(marker(lineDown)).toMatch(/^lines 2–/);
+      expect(marker(keysOn(lineDown, "k"))).toMatch(/^lines 1–/);
+      expect(marker(keysOn(d, "k"))).toMatch(/^lines 1–/);
+      expect(marker(keysOn(d, PGUP))).toMatch(/^lines 1–/);
+      const page = keysOn(d, PGDN);
+      expect(marker(page)).toMatch(new RegExp(`^lines ${first + 1}–`));
+      expect(marker(keysOn(page, PGUP))).toMatch(/^lines 1–/);
+      const end = keysOn(d, END);
+      expect(marker(end)).toBe(`lines ${total - first + 1}–${total} of ${total}`);
+      expect(body(end).join("\n")).toContain("row 100");
+      expect(marker(keysOn(end, "j"))).toBe(marker(end));
+      expect(marker(keysOn(end, PGDN))).toBe(marker(end));
+      expect(marker(keysOn(end, HOME))).toMatch(/^lines 1–/);
+    });
+
+    it("choosing another file starts it at its top", async () => {
+      const d = await longDetail();
+      const down = keysOn(d, END);
+      const other = { ...down, files: [...down.files, { ...down.files[0], path: "x.md" }] };
+      const next = applyDetailKey(other, "down", SMALL)!;
+      expect(marker(next)).toMatch(/^lines 1–/);
+    });
+
+    it("help and the key hint name Enter, not clicks", async () => {
+      const board = await readBoard(root);
+      const frame = renderFrame(board, WIDE, initialSelection(board)).join("\n");
+      expect(frame).toContain("enter open");
+      expect(frame).not.toMatch(/click/i);
+      const help = await readFile(join(process.cwd(), "src/cli/index.ts"), "utf8");
+      expect(help).toContain("enter opens a card");
+      expect(help).not.toMatch(/click/i);
+    });
   });
 
   /** A terminal that records what the board writes and lets a test press keys. */

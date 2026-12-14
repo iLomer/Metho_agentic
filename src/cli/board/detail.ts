@@ -25,6 +25,8 @@ export interface Detail {
   files: DetailFile[];
   /** Index of the chosen file. */
   chosen: number;
+  /** First visible line of the chosen file's text; 0 when absent. */
+  scroll?: number;
 }
 
 const TOO_NARROW = "meto board: widen the terminal to see the slice";
@@ -84,16 +86,59 @@ export async function readDetail(root: string, slice: Slice): Promise<Detail> {
   return { slice, files: found.filter((f): f is DetailFile => f !== undefined), chosen: 0 };
 }
 
-/** The detail after `key`: up and down choose a file and stay in bounds; `back` closes it (undefined). */
-export function applyDetailKey(detail: Detail, key: Key): Detail | undefined {
+/** Lines above the chosen file's text: top, title, blank, grouped files, the rule. */
+function headLines(detail: Detail, size: Size, color: boolean): string[] {
+  const { slice } = detail;
+  const head = `${clean(slice.id)} · ${slice.status} · round ${slice.budgetRound} of ${ROUND_LIMIT}`;
+  const lines = [color ? sgr(cutEnd(head, size.columns), "bold") : cutEnd(head, size.columns), cutEnd(clean(slice.title), size.columns), ""];
+  let group = "";
+  detail.files.forEach((file, i) => {
+    if (file.group !== group) {
+      group = file.group;
+      lines.push(group);
+    }
+    const dot = color ? DOTS[file.dot]("●") : "●";
+    const name = cutEnd(clean(basename(file.path)), size.columns - 6);
+    lines.push(`${i === detail.chosen ? ">" : " "} ${dot} ${color && i === detail.chosen ? sgr(name, "inverse") : name}`);
+  });
+  lines.push("─".repeat(size.columns));
+  return lines;
+}
+
+/** How the chosen file's text sits in the pane: all its lines, the rows for them, and the first one shown. */
+function paneOf(detail: Detail, size: Size): { body: string[]; view: number; scroll: number; fits: boolean } {
+  const body = bodyLines(detail.files[detail.chosen]?.text ?? "", size.columns);
+  const room = Math.max(size.rows - headLines(detail, size, false).length - 1, 0);
+  const fits = body.length <= room || room < 2;
+  const view = fits ? room : room - 1;
+  const scroll = fits ? 0 : Math.min(Math.max(detail.scroll ?? 0, 0), body.length - view);
+  return { body, view, scroll, fits };
+}
+
+/** The detail after `key`: up and down choose a file (its text starts at the top); paging keys scroll the text; all stay in bounds. `back` closes it (undefined). */
+export function applyDetailKey(detail: Detail, key: Key, size: Size = { columns: 80, rows: 24 }): Detail | undefined {
   const last = Math.max(detail.files.length - 1, 0);
+  const pane = paneOf(detail, size);
+  const to = (scroll: number): Detail => ({ ...detail, scroll: Math.min(Math.max(scroll, 0), Math.max(pane.body.length - pane.view, 0)) });
   switch (key) {
     case "back":
       return undefined;
     case "up":
-      return { ...detail, chosen: Math.max(detail.chosen - 1, 0) };
+      return { ...detail, chosen: Math.max(detail.chosen - 1, 0), scroll: 0 };
     case "down":
-      return { ...detail, chosen: Math.min(detail.chosen + 1, last) };
+      return { ...detail, chosen: Math.min(detail.chosen + 1, last), scroll: 0 };
+    case "lineDown":
+      return to(pane.scroll + 1);
+    case "lineUp":
+      return to(pane.scroll - 1);
+    case "pageDown":
+      return to(pane.scroll + pane.view);
+    case "pageUp":
+      return to(pane.scroll - pane.view);
+    case "home":
+      return to(0);
+    case "end":
+      return to(pane.body.length);
     default:
       return detail;
   }
@@ -116,24 +161,11 @@ function bodyLines(text: string, columns: number): string[] {
 export function renderDetail(detail: Detail, size: Size, options: FrameOptions = {}): string[] {
   const color = options.color ?? false;
   if (size.columns < 20) return [cutEnd(TOO_NARROW, size.columns)].slice(0, size.rows);
-  const { slice } = detail;
-  const head = `${clean(slice.id)} · ${slice.status} · round ${slice.budgetRound} of ${ROUND_LIMIT}`;
-  const lines = [color ? sgr(cutEnd(head, size.columns), "bold") : cutEnd(head, size.columns), cutEnd(clean(slice.title), size.columns), ""];
-  let group = "";
-  detail.files.forEach((file, i) => {
-    if (file.group !== group) {
-      group = file.group;
-      lines.push(group);
-    }
-    const dot = color ? DOTS[file.dot]("●") : "●";
-    const name = cutEnd(clean(basename(file.path)), size.columns - 6);
-    lines.push(`${i === detail.chosen ? ">" : " "} ${dot} ${color && i === detail.chosen ? sgr(name, "inverse") : name}`);
-  });
-  lines.push("─".repeat(size.columns));
-  const body = bodyLines(detail.files[detail.chosen]?.text ?? "", size.columns);
-  const room = Math.max(size.rows - lines.length - 1, 0);
-  lines.push(...body.slice(0, room));
-  const hint = cutEnd("up/down file · o open in editor · esc back · q quit", size.columns);
+  const lines = headLines(detail, size, color);
+  const { body, view, scroll, fits } = paneOf(detail, size);
+  lines.push(...body.slice(scroll, scroll + view));
+  if (!fits) lines.push(`lines ${scroll + 1}–${Math.min(scroll + view, body.length)} of ${body.length}`);
+  const hint = cutEnd("up/down file · pgup/pgdn j/k scroll · o open in editor · esc back · q quit", size.columns);
   return [...lines, ...(lines.length < size.rows ? [color ? sgr(hint, "dim") : hint] : [])].slice(0, Math.max(size.rows, 0));
 }
 

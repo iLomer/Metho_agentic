@@ -33,15 +33,35 @@ export function normalize(board: Board, selection: Selection): Selection {
 export const initialSelection = (board: Board): Selection => normalize(board, { view: "board", column: 0, card: 0 });
 
 /** What a keypress means to the board. */
-export type Key = "up" | "down" | "left" | "right" | "backlog" | "quit" | "enter" | "back" | "open" | "other";
+export type Key =
+  | "up"
+  | "down"
+  | "left"
+  | "right"
+  | "backlog"
+  | "quit"
+  | "enter"
+  | "back"
+  | "open"
+  | "pageDown"
+  | "pageUp"
+  | "lineDown"
+  | "lineUp"
+  | "home"
+  | "end"
+  | "other";
 
-const ARROWS: Record<string, Key> = { A: "up", B: "down", C: "right", D: "left" };
+const ARROWS: Record<string, Key> = { A: "up", B: "down", C: "right", D: "left", H: "home", F: "end" };
+const TILDES: Record<string, Key> = { "1": "home", "7": "home", "4": "end", "8": "end", "5": "pageUp", "6": "pageDown" };
 
-/** The keys in a chunk of terminal input: arrows (`ESC [ A` or `ESC O A`), `b`, `q` and Ctrl-C; anything else is "other". */
+/** The keys in a chunk of terminal input: arrows (`ESC [ A` or `ESC O A`), paging keys, `b`, `j`, `k`, `q` and Ctrl-C; anything else is "other". */
 export function readKeys(input: string): Key[] {
   const keys: Key[] = [];
-  for (const [seq, arrow] of input.matchAll(/\u001b[[O]([A-D])|\u001b\[[0-9;]*[A-Za-z~]|\u001b|[\s\S]/g)) {
+  for (const [seq, arrow, tilde] of input.matchAll(/\u001b[[O]([A-DHF])|\u001b\[([0-9]+)~|\u001b\[[0-9;]*[A-Za-z~]|\u001b|[\s\S]/g)) {
     if (arrow) keys.push(ARROWS[arrow]);
+    else if (tilde) keys.push(TILDES[tilde] ?? "other");
+    else if (seq === "j") keys.push("lineDown");
+    else if (seq === "k") keys.push("lineUp");
     else if (seq === "b" || seq === "B") keys.push("backlog");
     else if (seq === "q" || seq === "Q" || seq === "\u0003") keys.push("quit");
     else if (seq === "\r" || seq === "\n") keys.push("enter");
