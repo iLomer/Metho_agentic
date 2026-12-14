@@ -198,7 +198,23 @@ describe("meto-cli binary", () => {
     }
   });
 
-  it("--help lists migrate", { timeout: TEST_TIMEOUT }, () => {
+  it("gate runs the Gate commands and writes the gate file", { timeout: TEST_TIMEOUT }, async () => {
+    const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
+    expect(init.code).toBe(0);
+    await writeFile(
+      join(dir, "ai/workflows/definition-of-done.md"),
+      '## Gate\nnode -e "process.exit(0)"\n\n## Protected paths\nai/workflows/definition-of-done.md\n',
+    );
+    await writeFile(join(dir, "ai/slices/slice-001.md"), "# slice-001 — First\n**Status:** testing\n\nCommits: abc1234\n");
+    const run = meto(["gate", "slice-001"], dir);
+    expect(run.stderr).toBe("");
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain("GATE: PASS");
+    expect(existsSync(join(dir, "ai/rubric/slice-001-gate-1.md"))).toBe(true);
+    expect(meto(["--help"], dir).stdout).toContain("gate <slice>");
+  });
+
+  it("--help lists migrate",{ timeout: TEST_TIMEOUT }, () => {
     expect(meto(["--help"], dir).stdout).toMatch(/migrate \[--check\] \[--yes, -y\]\s+Move a meto 0.x project to 2.0/);
   });
 });
