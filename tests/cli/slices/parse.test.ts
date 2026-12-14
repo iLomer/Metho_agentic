@@ -29,7 +29,58 @@ describe("parseSliceFile", () => {
       blocker: undefined,
       agent: "meto:epic (E5) · started 2026-12-09T14:02",
       file: "ai/slices/Lom_Slice-0593.md",
+      commits: [],
+      history: [],
+      round: 1,
     });
+  });
+
+  const WITH_HISTORY = [
+    "# slice-020 — T",
+    "**Status:** testing",
+    "",
+    "## What to build",
+    "Text.",
+    "",
+    "Verified: ok",
+    "Commits: a1b2c3d, e4f5a6b",
+    "",
+    "## History",
+    "- Round 1: gate FAIL (ai/rubric/slice-020-gate-1.md)",
+    "- Round 2: gate PASS (ai/rubric/slice-020-gate-2.md); score FAIL (ai/rubric/slice-020-2.md)",
+    "- New budget",
+    "- Round 1: gate PASS (ai/rubric/slice-020-gate-1.md); score CONDITIONAL PASS (ai/rubric/slice-020-3.md)",
+    "",
+  ].join("\n");
+
+  it("reads the Commits line as SHAs, last one last", () => {
+    const { slice } = parseSliceFile(WITH_HISTORY, "ai/slices/slice-020.md", false);
+    expect(slice.commits).toEqual(["a1b2c3d", "e4f5a6b"]);
+  });
+
+  it("reads History lines as rounds with gate and score, and counts rounds after the last budget marker", () => {
+    const { slice } = parseSliceFile(WITH_HISTORY, "ai/slices/slice-020.md", false);
+    expect(slice.history).toEqual([
+      { kind: "round", round: 1, gate: "FAIL", gateFile: "ai/rubric/slice-020-gate-1.md", score: undefined, scoreFile: undefined },
+      { kind: "round", round: 2, gate: "PASS", gateFile: "ai/rubric/slice-020-gate-2.md", score: "FAIL", scoreFile: "ai/rubric/slice-020-2.md" },
+      { kind: "budget" },
+      { kind: "round", round: 1, gate: "PASS", gateFile: "ai/rubric/slice-020-gate-1.md", score: "CONDITIONAL PASS", scoreFile: "ai/rubric/slice-020-3.md" },
+    ]);
+    expect(slice.round).toBe(2);
+    const noMarker = WITH_HISTORY.replace("- New budget\n", "");
+    expect(parseSliceFile(noMarker, "ai/slices/slice-020.md", false).slice.round).toBe(4);
+  });
+
+  it("a slice with no History or Commits is at round 1 with no commits", () => {
+    const { slice } = parseSliceFile(FULL, "ai/slices/Lom_Slice-0593.md", false);
+    expect(slice.round).toBe(1);
+    expect(slice.history).toEqual([]);
+    expect(slice.commits).toEqual([]);
+  });
+
+  it("a budget marker as the last History line puts the slice at round 1", () => {
+    const md = "# slice-021 — T\n**Status:** todo\n\n## History\n- Round 1: gate FAIL\n- Round 2: gate FAIL\n- Round 3: gate FAIL\n- New budget\n";
+    expect(parseSliceFile(md, "ai/slices/slice-021.md", false).slice.round).toBe(1);
   });
 
   it("parses CRLF like LF", () => {

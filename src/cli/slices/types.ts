@@ -1,3 +1,5 @@
+import type { HistoryEntry } from "./history.js";
+
 export type SliceStatus = "backlog" | "todo" | "in-progress" | "testing" | "blocked" | "done";
 
 export const OPEN_STATUSES: readonly SliceStatus[] = ["backlog", "todo", "in-progress", "testing", "blocked"];
@@ -16,6 +18,12 @@ export interface Slice {
   agent: string | undefined;
   /** Project-relative path, forward slashes. */
   file: string;
+  /** SHAs from the `Commits:` line, last one last. */
+  commits: string[];
+  /** Rounds and budget markers from `## History`. */
+  history: HistoryEntry[];
+  /** Round within the current budget; 1 when there is no History. */
+  round: number;
 }
 
 export interface ParsedSlice {

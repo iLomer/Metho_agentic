@@ -1,5 +1,6 @@
 import type { ParsedSlice, SliceStatus } from "./types.js";
 import { OPEN_STATUSES } from "./types.js";
+import { currentRound, parseCommits, parseHistory } from "./history.js";
 
 const TITLE_RE = /^#\s+(\S+)\s+(?:—|--|-)\s+(.+)$/;
 /** `**Key:** value` or `**Key**: value`, several per line separated by `|`. */
@@ -76,6 +77,8 @@ export function parseSliceFile(md: string, file: string, inDone: boolean): Parse
   const rawEpic = fields.get("epic") ?? "";
   const noEpic = /^(none|-|n\/a)$/i.test(rawEpic) || /^none[\s(]/i.test(rawEpic);
 
+  const history = parseHistory(lines);
+
   const opt = (key: string): string | undefined => fields.get(key) || undefined;
 
   return {
@@ -91,6 +94,9 @@ export function parseSliceFile(md: string, file: string, inDone: boolean): Parse
       spec: opt("spec"),
       agent: opt("agent"),
       file,
+      commits: parseCommits(lines),
+      history,
+      round: currentRound(history),
     },
     problems,
   };

@@ -9,6 +9,7 @@ function slice(id: string, status: SliceStatus, extra: Partial<Slice> = {}): Sli
   return {
     id, title: id, status, epic: undefined, size: undefined, model: undefined,
     blockedBy: [], blocker: undefined, spec: undefined, agent: undefined,
+    commits: [], history: [], round: 1,
     file: `ai/slices/${id}.md`, ...extra,
   };
 }
