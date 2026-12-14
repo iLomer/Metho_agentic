@@ -86,17 +86,29 @@ const SHORT: Record<string, string> = { Ready: "Ready", Building: "Build", Testi
 
 const heading = (c: Column, short: boolean): Column => (short ? { ...c, title: SHORT[c.title] ?? c.title } : c);
 
+/** The width each column needs to show its heading and count. */
+function neededWidths(columns: Column[], short: boolean): number[] {
+  return columns.map((c) => 2 + width(`${heading(c, short).title} ${c.count}`));
+}
+
+/** Empty columns take what their heading needs; the busy ones share the rest by demand, or everyone gets an even share. */
+function fitWidths(columns: Column[], avail: number, need: number[]): number[] {
+  const even = share(avail, columns.length);
+  const busy = columns.map((c, i) => (c.cards.length > 0 ? i : -1)).filter((i) => i >= 0);
+  if (busy.length === 0) return even;
+  const rest = avail - columns.reduce((sum, c, i) => sum + (busy.includes(i) ? 0 : need[i]), 0);
+  const parts = byDemand(Math.max(rest, 0), busy.map((i) => demand(columns[i])));
+  if (!parts.every((w) => w >= MIN_COLUMN)) return even;
+  return columns.map((_, i) => (busy.includes(i) ? parts[busy.indexOf(i)] : need[i]));
+}
+
 /** Widths of the columns: an empty one takes its heading and count, the others share the rest. Headings turn short when a full one does not fit. */
 function layout(columns: Column[], total: number): { widths: number[]; short: boolean } {
   const avail = total - (columns.length - 1);
-  const even = share(avail, columns.length);
-  let widths = even;
+  let widths = share(avail, columns.length);
   for (const short of [false, true]) {
-    const need = columns.map((c) => 2 + width(`${heading(c, short).title} ${c.count}`));
-    const busy = columns.map((c, i) => (c.cards.length > 0 ? i : -1)).filter((i) => i >= 0);
-    const rest = avail - columns.reduce((sum, c, i) => sum + (busy.includes(i) ? 0 : need[i]), 0);
-    const parts = busy.length > 0 ? byDemand(Math.max(rest, 0), busy.map((i) => demand(columns[i]))) : [];
-    widths = busy.length > 0 && parts.every((w) => w >= MIN_COLUMN) ? columns.map((_, i) => (busy.includes(i) ? parts[busy.indexOf(i)] : need[i])) : even;
+    const need = neededWidths(columns, short);
+    widths = fitWidths(columns, avail, need);
     if (widths.every((w, i) => w >= need[i]) || short) return { widths, short };
   }
   return { widths, short: true };
