@@ -89,6 +89,11 @@ describe("initProject", () => {
       expect(await read(rel), rel).not.toContain("{{PROJECT_NAME}}");
     }
     expect(await read("ai/rubric/tester-rubric.md")).toContain("{{SLICE_ID}}");
+    const rubricLines = (await read("ai/rubric/tester-rubric.md")).split(/\r?\n/);
+    expect(rubricLines[0]).toBe("Result: {{RESULT}}");
+    expect(rubricLines).toContain("## Summary");
+    expect(rubricLines.indexOf("## Summary")).toBeLessThan(rubricLines.findIndex((l) => l.startsWith("# Tester Rubric")));
+    expect(rubricLines).not.toContain("## Verification Commands Run");
     expect(await read("ai/specs/.gitkeep")).toBe("");
     expect(result.settings).toBe("created");
     expect(JSON.parse(await read(".claude/settings.json")).enabledPlugins).toEqual({ "meto@meto": true });

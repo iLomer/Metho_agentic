@@ -359,6 +359,24 @@ describe("agents and rubric", () => {
     }
   });
 
+  it("the rubric skill writes the Result line and a Summary first and cites the gate file", () => {
+    const text = readFileSync(join(PLUGIN, "skills", "meto-rubric", "SKILL.md"), "utf8");
+    expect(text).toContain("Result: PASS");
+    expect(text).toContain("Result: CONDITIONAL PASS");
+    expect(text).toContain("Result: FAIL");
+    expect(text).toContain("## Summary");
+    expect(text).toContain("3 to 5 bullets");
+    expect(text).toContain("gate file");
+    expect(text).not.toContain("Verification Commands table");
+  });
+
+  it("the PASS, CONDITIONAL PASS and FAIL rules in the rubric are unchanged", () => {
+    const text = readFileSync(join(PLUGIN, "skills", "meto-rubric", "SKILL.md"), "utf8");
+    expect(text).toContain("| All 3 | PASS | Move the slice file to `ai/slices/done/` with `git mv` when it is tracked |");
+    expect(text).toContain("| All 2 or higher | CONDITIONAL PASS | Move the slice file to `ai/slices/done/` with `git mv` when it is tracked; report a follow-up for any 2 worth tracking |");
+    expect(text).toContain("| Any 1, any non-zero exit, or any unmet criterion | FAIL | Set `**Status:** todo` in the slice file and list the failed criteria in a note |");
+  });
+
   it("tester and rubric fall back to git log --grep for a slice with no Commits line", () => {
     const rubric = readFileSync(join(PLUGIN, "skills", "meto-rubric", "SKILL.md"), "utf8");
     for (const [name, text] of [["tester", agentText("tester")], ["meto-rubric", rubric]]) {
