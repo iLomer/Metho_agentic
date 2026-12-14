@@ -287,10 +287,10 @@ describe("agents and rubric", () => {
 
   it("the rubric writes the score file, runs code-review for every slice and moves the slice", () => {
     const text = readFileSync(join(PLUGIN, "skills", "meto-rubric", "SKILL.md"), "utf8");
-    expect(text).toContain("ai/rubric/<ID>-score.md");
-    expect(text).toContain("<ID>-retest-score.md");
+    expect(text).toContain("ai/rubric/<ID>-score-<round>.md");
+    expect(text).toContain("<ID>-score-2.md");
     expect(text).toContain("ai/slices/done/");
-    expect(text).toContain("FAILED VALIDATION");
+    expect(text).toContain("<criterion text> — <what is wrong, file:line> — <required fix>");
     expect(text).not.toMatch(/audit --rubric/);
     expect(text).toContain("meto:code-review");
     expect(text).not.toMatch(/for L slices|low.? effort/i);
@@ -308,14 +308,13 @@ describe("agents and rubric", () => {
     }
   });
 
-  it("building agents never cut slices, keep header lines in the header and commit the slice file on a stop", () => {
+  it("building agents never cut slices, keep header lines in the header and leave the stop's commit to meto move", () => {
     for (const n of ["developer", "epic"]) {
       const text = agentText(n);
       expect(text, n).toContain("Never run `meto slice` and never create a slice file");
       expect(text, n).toContain("list each one in `followUps`");
       expect(text, n).toContain("above its first `## ` heading");
-      expect(text, n).toContain(`\`git commit -m "chore(${n === "epic" ? "<slice ID>" : "<ID>"}): <status>" -- <slice file>\``);
-      expect(text, n).toContain("never commit work in progress");
+      expect(text, n).toContain("never commit work in progress. `meto move` commits the slice file alone");
     }
   });
 
@@ -323,12 +322,14 @@ describe("agents and rubric", () => {
     const t = agentText("epic");
     expect(t).not.toMatch(/<ID>/);
     expect(t).toContain("chore(<slice ID>): <status>");
-    expect(t).toContain("chore(<slice ID>): record commits");
+    expect(t).toContain("`meto move <slice ID> testing`");
     expect(t).toContain(".claude/agent-memory/meto-epic-<epic ID>/MEMORY.md");
   });
 
-  it("developer and epic set in-progress before editing any other file", () => {
-    for (const n of ["developer", "epic"]) expect(agentText(n), n).toMatch(/1\. Before you edit any other file for this slice, write `\*\*Status:\*\* in-progress`/);
+  it("developer and epic move the slice to in-progress before editing any other file", () => {
+    for (const [n, id] of [["developer", "<ID>"], ["epic", "<slice ID>"]]) {
+      expect(agentText(n), n).toContain(`1. Before you edit any other file for this slice, run \`meto move ${id} in-progress`);
+    }
   });
 
   it("each agent commits its memory folder alone after writing it", () => {
@@ -370,19 +371,21 @@ describe("agents and rubric", () => {
     expect(text).not.toContain("Verification Commands table");
   });
 
-  it("the PASS, CONDITIONAL PASS and FAIL rules in the rubric are unchanged", () => {
+  it("the PASS, CONDITIONAL PASS and FAIL rules in the rubric are unchanged and end in meto move", () => {
     const text = readFileSync(join(PLUGIN, "skills", "meto-rubric", "SKILL.md"), "utf8");
-    expect(text).toContain("| All 3 | PASS | Move the slice file to `ai/slices/done/` with `git mv` when it is tracked |");
-    expect(text).toContain("| All 2 or higher | CONDITIONAL PASS | Move the slice file to `ai/slices/done/` with `git mv` when it is tracked; report a follow-up for any 2 worth tracking |");
-    expect(text).toContain("| Any 1, any non-zero exit, or any unmet criterion | FAIL | Set `**Status:** todo` in the slice file and list the failed criteria in a note |");
+    expect(text).toContain("| All 3 | PASS | `meto move <ID> done` |");
+    expect(text).toContain("| All 2 or higher | CONDITIONAL PASS | `meto move <ID> done`; report a follow-up for any 2 worth tracking |");
+    expect(text).toContain('| Any 1, or any unmet criterion | FAIL | List the failed criteria in the score file, then `meto move <ID> todo --question "<the one question that would unblock the slice>"` |');
   });
 
   it("tester and rubric fall back to git log --grep for a slice with no Commits line", () => {
     const rubric = readFileSync(join(PLUGIN, "skills", "meto-rubric", "SKILL.md"), "utf8");
     for (const [name, text] of [["tester", agentText("tester")], ["meto-rubric", rubric]]) {
       expect(text, name).toContain('`git log --oneline --grep "<ID>"` as one simple command');
-      expect(text, name).toContain("score from the criteria and the current code, and say so in the score file");
     }
+    expect(rubric).toContain("score from the criteria and the current code, and say so in the score file");
+    // The gate runs on the last commit of the Commits: line, so the tester records the ones git log found.
+    expect(agentText("tester")).toContain("write them into the slice file as a body line `Commits: <sha>[, <sha>]`, oldest first, and run the gate again");
   });
 
   it("pr credits Verified to the developer and Validated to the tester", () => {
@@ -402,5 +405,78 @@ describe("agents and rubric", () => {
       const shown = [...agentText(n).matchAll(/\*\*([A-Za-z][A-Za-z ]*):\*\*/g)].map((m) => m[1].toLowerCase());
       expect(shown.filter((k) => !KNOWN_HEADER_KEYS.includes(k)), n).toEqual([]);
     }
+  });
+});
+
+describe("agents use the gate and moves", () => {
+  const agentText = (n: string) => readFileSync(join(PLUGIN, "agents", `${n}.md`), "utf8");
+  /** A Status line written by hand: a verb such as set or write shortly before `Status:`. */
+  const STATUS_BY_HAND = /\b(set|sets|write|writes|edit|edits|change|changes)\b[^.\n|]{0,40}\*{0,2}Status:/i;
+
+  it("the developer and epic prompts name meto move for every status change and write no Status line by hand", () => {
+    const builders: [string, string, string][] = [
+      ["developer", "<ID>", "meto:developer · started <ISO time>"],
+      ["epic", "<slice ID>", "meto:epic (<epic ID>) · started <ISO time>"],
+    ];
+    for (const [n, id, agent] of builders) {
+      const text = agentText(n);
+      expect(text, n).toContain(`\`meto move ${id} in-progress --agent "${agent}"\``);
+      expect(text, n).toContain(`\`meto move ${id} testing\``);
+      expect(text, n).toContain(`\`meto move ${id} blocked --blocker "`);
+      expect(text, n).toContain(`\`meto move ${id} backlog --reason "`);
+      expect(text, n).not.toMatch(STATUS_BY_HAND);
+      expect(text, n).not.toContain("record commits");
+      expect(text, n).not.toMatch(/git commit -m "chore\([^)]*\): <status>"/);
+    }
+  });
+
+  it("the tester runs meto gate first, moves on a gate FAIL without scoring, and has no run-the-commands step", () => {
+    const text = agentText("tester");
+    const perSlice = /^## Per slice\r?\n([\s\S]*?)(?=^## )/m.exec(text)?.[1] ?? "";
+    expect(perSlice).toMatch(/^1\. [^\n]*`meto gate <ID>`/m);
+    const failLine = perSlice.split(/\r?\n/).find((l) => l.includes("`GATE: FAIL`")) ?? "";
+    expect(failLine).toContain("`meto move <ID> todo`");
+    expect(failLine).toContain("do not score");
+    expect(perSlice.indexOf("`meto gate <ID>`")).toBeLessThan(perSlice.indexOf("meto:meto-rubric"));
+    expect(text).not.toMatch(/Commands, fresh|run things fresh|fresh command/i);
+    expect(text).not.toMatch(/Run the commands in `ai\/workflows\/definition-of-done\.md`/);
+    expect(text).not.toContain("git mv");
+    expect(text).not.toMatch(STATUS_BY_HAND);
+  });
+
+  it("meto-rubric moves the slice with meto move, not git mv or hand-written Validated or FAILED VALIDATION lines", () => {
+    const text = readFileSync(join(PLUGIN, "skills", "meto-rubric", "SKILL.md"), "utf8");
+    expect(text).toContain("`meto move <ID> done`");
+    expect(text).toContain('`meto move <ID> todo --question "');
+    expect(text).toContain("ai/rubric/<ID>-score-<round>.md");
+    expect(text).not.toContain("git mv");
+    expect(text).not.toContain("FAILED VALIDATION");
+    expect(text).not.toMatch(/^Validated: </m);
+    expect(text).not.toMatch(STATUS_BY_HAND);
+  });
+
+  it("the cook guide explains the round limit and that a slice blocked at the limit waits under Needs you", () => {
+    const g = readFileSync(join(PLUGIN, "skills", "meto-cook-guide", "SKILL.md"), "utf8");
+    const limit = /^## Round limit\r?\n([\s\S]*?)(?=^## )/m.exec(g)?.[1] ?? "";
+    expect(limit).toContain("3 failed rounds");
+    expect(limit).toContain("Needs you");
+    expect(limit).toContain("`meto board`");
+    expect(limit).toContain("owner");
+    expect(limit).toContain("`meto move <ID> todo`");
+    expect(limit).toContain("3 new rounds");
+    expect(g).toContain("`meto gate <ID>`");
+    expect(g).not.toContain("FAILED VALIDATION");
+  });
+
+  it("no plugin file still tells an agent to edit a Status line by hand", () => {
+    const hits: string[] = [];
+    for (const f of walk(PLUGIN)) {
+      const r = rel(f);
+      if (r === "VENDORED.md" || r.startsWith("LICENSES/")) continue;
+      for (const line of readFileSync(f, "utf8").split(/\r?\n/)) {
+        if (STATUS_BY_HAND.test(line)) hits.push(`${r}: ${line.trim().slice(0, 120)}`);
+      }
+    }
+    expect(hits).toEqual([]);
   });
 });
