@@ -474,6 +474,28 @@ describe("agents use the gate and moves", () => {
     expect(g).not.toContain("FAILED VALIDATION");
   });
 
+  it("the pr skill cites History and the per-round gate and score files as evidence", () => {
+    const text = readFileSync(join(PLUGIN, "skills", "pr", "SKILL.md"), "utf8");
+    expect(text).toContain("`## History`");
+    expect(text).toContain("ai/rubric/<ID>-gate-<round>.md");
+    expect(text).toContain("ai/rubric/<ID>-score-<round>.md");
+    expect(text).toContain("FAILED VALIDATION");
+  });
+
+  it("the retro skill counts rounds from History and falls back to FAILED VALIDATION notes", () => {
+    const text = readFileSync(join(PLUGIN, "skills", "retro", "SKILL.md"), "utf8");
+    expect(text).toMatch(/rounds[^\n]*`## History`|`## History`[^\n]*rounds/);
+    expect(text).toMatch(/no `## History`[^\n]*`FAILED VALIDATION`|`FAILED VALIDATION`[^\n]*no `## History`/);
+    expect(text).toContain("ai/rubric/<ID>-score-<round>.md");
+  });
+
+  it("no plugin file names -retest-score.md", () => {
+    for (const f of walk(PLUGIN)) {
+      if (rel(f) === "VENDORED.md") continue;
+      expect(readFileSync(f, "utf8"), rel(f)).not.toContain("-retest-score.md");
+    }
+  });
+
   it("no plugin file still tells an agent to edit a Status line by hand", () => {
     const hits: string[] = [];
     for (const f of walk(PLUGIN)) {
