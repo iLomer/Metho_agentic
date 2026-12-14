@@ -405,7 +405,7 @@ for (let round = 1; round <= settings.maxRounds; round++) {
   if (round === 1) {
     result.interrupted = list(s.inProgress).map((p) => p.id)
     for (const p of list(s.inProgress)) {
-      log(`${p.id} was in progress when cook started (${p.agent || 'no Agent line'}); it is not built. If no agent is working it, run meto move ${p.id} blocked --blocker "interrupted", then meto move ${p.id} todo.`)
+      log(`${p.id} was in progress when cook started (${p.agent || 'no Agent line'}); it is not built. If no agent is working it, run meto move ${p.id} todo --reason "interrupted".`)
     }
   }
   for (const p of list(s.problems)) problem(p)

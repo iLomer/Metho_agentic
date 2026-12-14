@@ -209,7 +209,7 @@ describe("/meto:cook", () => {
     expect(e3.prompt).toContain("slice-2");
     expect(e3.prompt).not.toContain("slice-1");
     expect(of(calls, "developer").map((c) => c.prompt.includes("slice-7"))).toEqual([false]);
-    expect(logs.some((l) => l.includes("slice-1") && l.includes("meto move slice-1 todo"))).toBe(true);
+    expect(logs.some((l) => l.includes("slice-1") && l.includes('meto move slice-1 todo --reason "interrupted"'))).toBe(true);
   });
 
   it("problems are logged and kept in the result", async () => {

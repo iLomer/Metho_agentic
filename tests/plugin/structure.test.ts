@@ -430,6 +430,12 @@ describe("agents use the gate and moves", () => {
     }
   });
 
+  it("the cook guide moves interrupted slices with meto move todo --reason, not through blocked", () => {
+    const text = readFileSync(join(PLUGIN, "skills", "meto-cook-guide", "SKILL.md"), "utf8");
+    expect(text).toContain('`meto move <ID> todo --reason "');
+    expect(text).not.toContain('blocked --blocker "interrupted"');
+  });
+
   it("the tester runs meto gate first, moves on a gate FAIL without scoring, and has no run-the-commands step", () => {
     const text = agentText("tester");
     const perSlice = /^## Per slice\r?\n([\s\S]*?)(?=^## )/m.exec(text)?.[1] ?? "";

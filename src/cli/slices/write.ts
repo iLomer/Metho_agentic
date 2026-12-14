@@ -50,6 +50,17 @@ export function setHeaderLine(md: string, key: string, value: string): string {
   return insertAfter(lines, after, `**${key}:** ${value}`, eolOf(md)).join("");
 }
 
+/** Removes a header line that holds only `**Key:** value`; other text stays. */
+export function removeHeaderLine(md: string, key: string): string {
+  const lines = split(md);
+  const end = headerEnd(lines);
+  const only = new RegExp(`^\\*\\*${escape(key)}(?::\\*\\*|\\*\\*:).*$`, "i");
+  const i = lines.findIndex((l, n) => n < end && only.test(bare(l)));
+  if (i < 0) return md;
+  lines.splice(i, 1);
+  return lines.join("");
+}
+
 /** Appends a line to the `## History` section, creating the section at the end of the file when there is none. */
 export function appendHistoryLine(md: string, line: string): string {
   const lines = split(md);

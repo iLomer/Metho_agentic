@@ -124,6 +124,35 @@ describe("meto move", () => {
     });
   }
 
+  it("in-progress to todo with a reason clears the Agent line, records the reason and leaves History alone", async () => {
+    const history = "## History\n- Round 1: gate FAIL | gate: ai/rubric/T-1-gate-1.md | score: none\n";
+    await writeFile(
+      slicePath("T-1"),
+      `# T-1 — Thing\n**Status:** in-progress\n**Agent:** meto:developer · started 2026-12-14T10:00:00Z\n**Blocked by:** none\n\n## Body\n\nbuilt a bit\n\n${history}`,
+    );
+    commitAll();
+    const before = commitCount();
+    expect(await runMove(["T-1", "todo", "--reason", "run interrupted"], root)).toBe(0);
+    expect(err).toBe("");
+    const text = await read("T-1");
+    expect(headerValue(text, "Status")).toBe("todo");
+    expect(text).not.toContain("**Agent:**");
+    expect(text).toContain("INTERRUPTED: run interrupted");
+    expect(text.endsWith(history)).toBe(true);
+    expect(commitCount()).toBe(before + 1);
+    expect(lastFiles()).toEqual(["ai/slices/T-1.md"]);
+  });
+
+  it("refuses in-progress to todo without a reason and changes nothing", async () => {
+    await put("T-1", "in-progress");
+    commitAll();
+    const before = commitCount();
+    expect(await runMove(["T-1", "todo"], root)).toBe(1);
+    expect(err).toContain("--reason");
+    expect(await read("T-1")).toBe(sliceText("T-1", "in-progress"));
+    expect(commitCount()).toBe(before);
+  });
+
   it("refuses todo to in-progress while a blocker is not done, naming it", async () => {
     await put("T-1", "todo", "", "T-2");
     await put("T-2", "in-progress");

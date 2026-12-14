@@ -8,7 +8,7 @@ import { readSlices } from "../slices/read.js";
 import { readRoundFiles, roundEntry } from "../slices/round-files.js";
 import type { RoundFiles } from "../slices/round-files.js";
 import type { Slice, SliceStatus } from "../slices/types.js";
-import { addBodyLine, appendHistoryLine, setHeaderLine } from "../slices/write.js";
+import { addBodyLine, appendHistoryLine, removeHeaderLine, setHeaderLine } from "../slices/write.js";
 
 const STATUSES: readonly string[] = ["backlog", "todo", "in-progress", "testing", "blocked", "done"];
 const USAGE = "usage: meto-cli move <slice> <status> [--agent <label>] [--reason <text>] [--blocker <text>] [--question <text>]";
@@ -92,6 +92,8 @@ function refusal(slice: Slice, args: MoveArgs, doneIds: Set<string>, files: Roun
       return slice.commits.length > 0 ? undefined : `${slice.id} has no Commits: line; record its commits before moving it to testing`;
     case "in-progress -> backlog":
       return args.reason ? undefined : "moving to backlog needs --reason (what needs re-slicing)";
+    case "in-progress -> todo":
+      return args.reason ? undefined : "moving an in-progress slice back to todo needs --reason (why it was interrupted)";
     case "todo -> blocked":
     case "in-progress -> blocked":
     case "testing -> blocked":
@@ -131,6 +133,9 @@ function applyMove(slice: Slice, args: MoveArgs, files: RoundFiles, md: string):
   if (to === "in-progress" && args.agent) change.text = setHeaderLine(change.text, "Agent", args.agent);
   if (to === "blocked" && args.blocker) change.text = setHeaderLine(change.text, "Blocker", args.blocker);
   if (to === "backlog" && args.reason) change.text = addBodyLine(change.text, `NEEDS RE-SLICING: ${args.reason}`);
+  if (slice.status === "in-progress" && to === "todo") {
+    change.text = addBodyLine(removeHeaderLine(change.text, "Agent"), `INTERRUPTED: ${args.reason}`);
+  }
   if (endsRound) {
     const entry = roundEntry(files);
     change.text = appendHistoryLine(change.text, formatRoundLine(entry));

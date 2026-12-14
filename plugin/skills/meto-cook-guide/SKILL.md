@@ -34,7 +34,7 @@ The tester runs after the builders in the same round, on the slices that were in
 Cook never builds:
 
 - `blocked` and `backlog` slices, and slices whose `Blocked by` is not done (they are not in `ready`).
-- **Interrupted slices:** slices already `in-progress` when cook starts. A run that ended early left them, or someone launched an agent by hand; cook cannot tell which. It lists them. If no agent is working one, move it back with `meto move <ID> blocked --blocker "interrupted"`, then `meto move <ID> todo` (there is no direct move from `in-progress` to `todo`), and run cook again.
+- **Interrupted slices:** slices already `in-progress` when cook starts. A run that ended early left them, or someone launched an agent by hand; cook cannot tell which. It lists them. If no agent is working one, move it back with `meto move <ID> todo --reason "interrupted"` (it clears the Agent line, records the reason and uses no round), and run cook again.
 
 An epic that has a slice in progress is still launched for its other ready slices. That epic agent can then work in the same paths as whatever agent holds the in-progress slice. So do not run agents by hand while cook runs, and clear interrupted slices before you start cook.
 
