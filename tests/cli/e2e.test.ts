@@ -229,6 +229,24 @@ describe("meto-cli binary", () => {
     expect(meto(["--help"], dir).stdout).toContain("move <slice>");
   });
 
+  it("board, not on a TTY, prints one frame and exits 0", { timeout: TEST_TIMEOUT }, async () => {
+    const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
+    expect(init.code).toBe(0);
+    await writeFile(join(dir, "ai/slices/slice-001.md"), "# slice-001 — First\n**Status:** todo\n");
+    await writeFile(join(dir, "ai/slices/slice-002.md"), "# slice-002 — Second\n**Status:** backlog\n");
+    const run = meto(["board"], dir);
+    expect(run.stderr).toBe("");
+    expect(run.code).toBe(0);
+    const lines = run.stdout.split(/\r?\n/);
+    expect(lines[0]).toContain("backlog 1");
+    expect(lines.filter((l) => /^[─┼]+$/.test(l))).toHaveLength(1);
+    expect(run.stdout).toContain("Ready 1");
+    expect(run.stdout).toContain("slice-001");
+    expect(run.stdout).not.toContain("\u001b");
+    expect(meto(["--help"], dir).stdout).toContain("board");
+    expect(meto(["board", "--bogus"], dir).code).toBe(1);
+  });
+
   it("--help lists migrate",{ timeout: TEST_TIMEOUT }, () => {
     expect(meto(["--help"], dir).stdout).toMatch(/migrate \[--check\] \[--yes, -y\]\s+Move a meto 0.x project to 2.0/);
   });

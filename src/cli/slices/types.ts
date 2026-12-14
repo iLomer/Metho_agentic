@@ -24,6 +24,8 @@ export interface Slice {
   history: HistoryEntry[];
   /** Round within the current budget; 1 when there is no History. */
   round: number;
+  /** Date from the `Validated:` line the move to done writes. */
+  validated: string | undefined;
 }
 
 export interface ParsedSlice {

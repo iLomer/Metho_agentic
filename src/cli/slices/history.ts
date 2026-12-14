@@ -35,6 +35,15 @@ export function parseCommits(lines: string[]): string[] {
   return [];
 }
 
+/** The date the first `Validated:` line starts with (`Validated: 2026-12-14 | Result: PASS | ...`), or undefined. */
+export function parseValidated(lines: string[]): string | undefined {
+  for (const line of lines) {
+    const m = /^Validated:\s*([^\s|]+)/.exec(line);
+    if (m) return m[1];
+  }
+  return undefined;
+}
+
 /** Entries of the `## History` section, in file order. Lines that are not rounds or markers are ignored. */
 export function parseHistory(lines: string[]): HistoryEntry[] {
   const start = lines.findIndex((l) => /^##\s+History\s*$/i.test(l));
