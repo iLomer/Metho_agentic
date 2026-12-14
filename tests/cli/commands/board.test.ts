@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { EventEmitter } from "node:events";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -6,6 +7,8 @@ import { readBoard } from "../../../src/cli/commands/board.js";
 import type { Board } from "../../../src/cli/board/columns.js";
 import { renderFrame } from "../../../src/cli/board/frame.js";
 import { applyKey, initialSelection, readKeys, type Selection } from "../../../src/cli/board/keys.js";
+import { openRequest, readDetail, renderDetail, type Detail, type OpenRequest } from "../../../src/cli/board/detail.js";
+import { runLive, type LiveIo } from "../../../src/cli/board/live.js";
 
 const WIDE = { columns: 160, rows: 80 };
 
@@ -286,5 +289,109 @@ describe("board keys", () => {
     const empty = await readBoard(root);
     const none = press(empty, initialSelection(empty), UP + RIGHT + DOWN + LEFT + "b" + DOWN);
     expect(selected(empty, none)).toBeUndefined();
+  });
+});
+
+describe("board detail", () => {
+  const RIGHT = "\u001b[C";
+  const DOWN = "\u001b[B";
+  const ESC = "\u001b";
+  const SCORE = "Result: FAIL\n\n## Findings\nthe findings\n\n## Summary\nthe summary\n\n## Details\nthe details\n";
+
+  async function seed(): Promise<void> {
+    await mkdir(join(root, "ai/rubric"), { recursive: true });
+    await mkdir(join(root, "ai/specs"), { recursive: true });
+    await writeFile(join(root, "ai/specs/s.md"), "# Spec\n");
+    await write("slice-005", "testing", "**Spec:** ai/specs/s.md\n");
+    await writeFile(join(root, "ai/rubric/slice-005-gate-1.md"), "GATE: PASS\nCOMMIT: abc\n\ngate log\n");
+    await writeFile(join(root, "ai/rubric/slice-005-score-1.md"), SCORE);
+    await writeFile(join(root, "ai/rubric/slice-005-gate-2.md"), "GATE: FAIL\nCOMMIT: def\n");
+    await writeFile(join(root, "ai/rubric/slice-005-score-2.md"), "Result: CONDITIONAL PASS\n");
+  }
+
+  async function detailOf(id: string): Promise<Detail> {
+    const board = await readBoard(root);
+    const found = [...board.slices.open, ...board.slices.done].find((s) => s.id === id);
+    return readDetail(root, found!);
+  }
+
+  const bodyOf = (lines: string[]): string[] => lines.slice(lines.findIndex(isRule) + 1);
+  const line = (lines: string[], text: string): string => lines.find((l) => l.includes(text)) ?? "";
+
+  it("lists the files grouped as Slice and Round N, with a dot from each first line", async () => {
+    await seed();
+    const lines = renderDetail(await detailOf("slice-005"), WIDE, { color: true });
+    const groups = ["Slice", "Round 1", "Round 2"].map((g) => lines.findIndex((l) => l.trim() === g));
+    expect(groups.every((i) => i >= 0)).toBe(true);
+    expect([...groups].sort((a, b) => a - b)).toEqual(groups);
+    expect(lines[0]).toContain("slice-005");
+    expect(lines[0]).toContain("testing");
+    expect(lines[0]).toContain("round 1 of 3");
+    expect(lines.join("\n")).toContain("Title of slice-005");
+    expect(line(lines, "slice-005.md")).not.toMatch(/\u001b\[3[12]m●/);
+    expect(line(lines, "s.md")).toContain("●");
+    expect(line(lines, "slice-005-gate-1.md")).toContain("\u001b[32m●");
+    expect(line(lines, "slice-005-score-1.md")).toContain("\u001b[31m●");
+    expect(line(lines, "slice-005-gate-2.md")).toContain("\u001b[31m●");
+    expect(line(lines, "slice-005-score-2.md")).not.toMatch(/\u001b\[3[12]m●/);
+  });
+
+  it("shows a gate or score file's verdict and Summary before the rest", async () => {
+    await seed();
+    const detail = await detailOf("slice-005");
+    const chosen = detail.files.findIndex((f) => f.path.endsWith("slice-005-score-1.md"));
+    const body = bodyOf(renderDetail({ ...detail, chosen }, WIDE)).join("\n");
+    const at = (t: string): number => body.indexOf(t);
+    expect(at("Result: FAIL")).toBeGreaterThanOrEqual(0);
+    expect(at("Result: FAIL")).toBeLessThan(at("## Summary"));
+    expect(at("## Summary")).toBeLessThan(at("the summary"));
+    expect(at("the summary")).toBeLessThan(at("## Findings"));
+    expect(at("the findings")).toBeLessThan(at("## Details"));
+    expect(at("the details")).toBeGreaterThan(0);
+  });
+
+  it("opens a blocked slice on its slice file with the Blocker first", async () => {
+    await write("slice-006", "blocked", "**Blocker:** which date format?\n");
+    const detail = await detailOf("slice-006");
+    expect(detail.files[detail.chosen].path).toBe("ai/slices/slice-006.md");
+    expect(bodyOf(renderDetail(detail, WIDE))[0]).toBe("Blocker: which date format?");
+  });
+
+  /** A terminal that records what the board writes and lets a test press keys. */
+  function fakeIo() {
+    const input = Object.assign(new EventEmitter(), { setRawMode: () => input, setEncoding: () => input, resume: () => input, pause: () => input });
+    const output = Object.assign(new EventEmitter(), { columns: 120, rows: 40, text: "", write: (s: string) => ((output.text += s), true) });
+    return { input, output, io: { input, output } as unknown as LiveIo };
+  }
+
+  it("Esc returns to the board with the same card selected, and o launches the editor", async () => {
+    await seed();
+    await write("slice-002", "todo");
+    const { input, output, io } = fakeIo();
+    const launched: OpenRequest[] = [];
+    vi.stubEnv("VISUAL", "myvi -w");
+    const done = runLive(root, await readBoard(root), readBoard, io, { launch: async (r) => void launched.push(r) });
+    input.emit("data", RIGHT + RIGHT);
+    input.emit("data", "\r");
+    await vi.waitFor(() => expect(output.text).toContain("round 1 of 3"));
+    input.emit("data", DOWN + DOWN + "o");
+    expect(launched).toEqual([{ command: "myvi", args: ["-w", join(root, "ai/rubric/slice-005-gate-1.md")] }]);
+    await new Promise((r) => setTimeout(r, 10));
+    input.emit("data", ESC);
+    input.emit("data", "q");
+    expect(await done).toBe(0);
+    const frames = output.text.split("\u001b[H");
+    const last = frames[frames.length - 1].replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
+    expect(last).toContain(">slice-005");
+    expect(last).not.toContain("round 1 of 3");
+    vi.unstubAllEnvs();
+  });
+
+  it("opens with VISUAL, then EDITOR, then the system's opener", () => {
+    expect(openRequest({ VISUAL: "a", EDITOR: "b" }, "linux", "/p/f.md")).toEqual({ command: "a", args: ["/p/f.md"] });
+    expect(openRequest({ VISUAL: " ", EDITOR: "b" }, "linux", "/p/f.md")).toEqual({ command: "b", args: ["/p/f.md"] });
+    expect(openRequest({}, "linux", "/p/f.md")).toEqual({ command: "xdg-open", args: ["/p/f.md"] });
+    expect(openRequest({}, "darwin", "/p/f.md")).toEqual({ command: "open", args: ["/p/f.md"] });
+    expect(openRequest({}, "win32", "C:\\p\\f.md")).toEqual({ command: "cmd", args: ["/c", "start", "", "C:\\p\\f.md"] });
   });
 });

@@ -33,7 +33,7 @@ Commands:
   gate <slice> [--timeout S]   Run the Gate commands on the slice's last commit
   move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]
                                Move a slice and commit its file
-  board                        Live board of the slices (arrows move, b backlog, q quits)
+  board                        Live board of the slices (arrows move, enter opens a card, b backlog, q quits)
 
 Options:
   --help, -h      Show this help

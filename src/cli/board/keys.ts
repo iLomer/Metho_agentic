@@ -1,3 +1,4 @@
+import type { Slice } from "../slices/types.js";
 import { boardColumns, type Board, type View } from "./columns.js";
 
 /** The selected card: its column in the current view and its place in that column. */
@@ -32,7 +33,7 @@ export function normalize(board: Board, selection: Selection): Selection {
 export const initialSelection = (board: Board): Selection => normalize(board, { view: "board", column: 0, card: 0 });
 
 /** What a keypress means to the board. */
-export type Key = "up" | "down" | "left" | "right" | "backlog" | "quit" | "other";
+export type Key = "up" | "down" | "left" | "right" | "backlog" | "quit" | "enter" | "back" | "open" | "other";
 
 const ARROWS: Record<string, Key> = { A: "up", B: "down", C: "right", D: "left" };
 
@@ -43,6 +44,9 @@ export function readKeys(input: string): Key[] {
     if (arrow) keys.push(ARROWS[arrow]);
     else if (seq === "b" || seq === "B") keys.push("backlog");
     else if (seq === "q" || seq === "Q" || seq === "\u0003") keys.push("quit");
+    else if (seq === "\r" || seq === "\n") keys.push("enter");
+    else if (seq === "\u001b") keys.push("back");
+    else if (seq === "o" || seq === "O") keys.push("open");
     else keys.push("other");
   }
   return keys;
@@ -73,4 +77,10 @@ export function applyKey(board: Board, selection: Selection, key: Key): Selectio
     default:
       return sel;
   }
+}
+
+/** The slice the selection rests on, or undefined on an empty board. */
+export function selectedSlice(board: Board, selection: Selection): Slice | undefined {
+  const sel = normalize(board, selection);
+  return boardColumns(board, sel.view)[sel.column]?.cards[sel.card];
 }

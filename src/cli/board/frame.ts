@@ -34,7 +34,7 @@ const SGR: Record<string, [number, number]> = {
   yellow: [33, 39],
   inverse: [7, 27],
 };
-const sgr = (s: string, name: string): string => `\u001b[${SGR[name][0]}m${s}\u001b[${SGR[name][1]}m`;
+export const sgr = (s: string, name: string): string => `\u001b[${SGR[name][0]}m${s}\u001b[${SGR[name][1]}m`;
 
 function paint(text: string, kind: Kind): string {
   switch (kind) {
@@ -78,7 +78,7 @@ function label(column: Column, size: number): string {
 
 function header(board: Board, view: View, size: number): string {
   const left = `${board.project} · backlog ${backlogCount(board)}`;
-  const right = view === "board" ? "arrows move · b backlog · q quit" : "b board · q quit";
+  const right = view === "board" ? "arrows move · enter open · b backlog · q quit" : "b board · q quit";
   const gap = size - width(left) - width(right);
   return gap >= 3 ? left + " ".repeat(gap) + right : cutEnd(left, size);
 }

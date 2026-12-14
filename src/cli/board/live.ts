@@ -1,14 +1,31 @@
+import { spawn } from "node:child_process";
 import { watch, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import type { Board } from "./columns.js";
+import { applyDetailKey, openRequest, readDetail, renderDetail, type Detail, type OpenRequest } from "./detail.js";
 import { renderFrame } from "./frame.js";
-import { applyKey, initialSelection, normalize, readKeys, type Selection } from "./keys.js";
+import { applyKey, initialSelection, normalize, readKeys, selectedSlice, type Key, type Selection } from "./keys.js";
 
 /** The terminal the board draws on and reads keys from. */
 export interface LiveIo {
   input: NodeJS.ReadStream;
   output: NodeJS.WriteStream;
 }
+
+/** Starts the program that opens a file; resolves when it ends. */
+export type Launch = (request: OpenRequest) => Promise<void>;
+
+export interface LiveOptions {
+  launch?: Launch;
+}
+
+/** The default launch: a terminal editor needs the terminal, so the board hands it over until the editor ends. */
+const spawnLaunch: Launch = (request) =>
+  new Promise((resolve) => {
+    const child = spawn(request.command, request.args, { stdio: "inherit" });
+    child.on("error", () => resolve());
+    child.on("close", () => resolve());
+  });
 
 /** Alternate screen and hidden cursor, and back. */
 const ENTER = "\u001b[?1049h\u001b[?25l";
@@ -44,6 +61,10 @@ function watchAi(root: string, onChange: () => void, onError: (error: Error) => 
 /** The board on a terminal: redraws on file changes and resizes, moves on arrow keys, quits on `q`. */
 class LiveBoard {
   private selection: Selection;
+  private detail: Detail | undefined;
+  private opening = false;
+  /** True while an editor has the terminal. */
+  private suspended = false;
   private watchers: FSWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;
   private closed = false;
@@ -57,6 +78,7 @@ class LiveBoard {
     private board: Board,
     private readonly read: (root: string) => Promise<Board>,
     private readonly io: LiveIo,
+    private readonly launch: Launch = spawnLaunch,
   ) {
     this.selection = initialSelection(board);
   }
@@ -79,11 +101,11 @@ class LiveBoard {
   }
 
   private draw(): void {
-    if (this.closed) return;
+    if (this.closed || this.suspended) return;
     const { output } = this.io;
     const size = { columns: output.columns || 80, rows: output.rows || 24 };
     try {
-      const lines = renderFrame(this.board, size, this.selection, { color: true });
+      const lines = this.detail ? renderDetail(this.detail, size, { color: true }) : renderFrame(this.board, size, this.selection, { color: true });
       // Each line erases its row first; rows below the frame are erased after it, without scrolling.
       const tail = lines.length < size.rows ? "\r\n\u001b[J" : "";
       output.write("\u001b[H" + lines.map((l) => "\u001b[2K" + l).join("\r\n") + tail);
@@ -95,9 +117,51 @@ class LiveBoard {
   private keys(chunk: string): void {
     for (const key of readKeys(chunk)) {
       if (key === "quit") return this.finish(0);
-      this.selection = applyKey(this.board, this.selection, key);
+      if (this.detail) this.detailKey(key);
+      else if (key === "enter") this.openCard();
+      else this.selection = applyKey(this.board, this.selection, key);
     }
     this.draw();
+  }
+
+  private detailKey(key: Key): void {
+    if (!this.detail) return;
+    if (key === "open") this.openFile(this.detail);
+    else this.detail = applyDetailKey(this.detail, key);
+  }
+
+  /** Reads the selected card's files, then shows them; keys pressed meanwhile still move the board. */
+  private openCard(): void {
+    const slice = selectedSlice(this.board, this.selection);
+    if (!slice || this.opening) return;
+    this.opening = true;
+    readDetail(this.root, slice).then(
+      (detail) => {
+        this.opening = false;
+        this.detail = detail;
+        this.draw();
+      },
+      (error: Error) => this.finish(1, `meto board: cannot read the slice's files: ${error.message}`),
+    );
+  }
+
+  /** Asks the owner's editor to open the chosen file; the terminal is theirs while it runs. */
+  private openFile(detail: Detail): void {
+    const file = detail.files[detail.chosen];
+    if (!file) return;
+    const { input, output } = this.io;
+    this.suspended = true;
+    input.off("data", this.onData);
+    input.setRawMode(false);
+    output.write(LEAVE);
+    this.launch(openRequest(process.env, process.platform, join(this.root, file.path))).finally(() => {
+      if (this.closed) return;
+      this.suspended = false;
+      output.write(ENTER);
+      input.setRawMode(true);
+      input.on("data", this.onData);
+      this.draw();
+    });
   }
 
   private refresh(): void {
@@ -107,11 +171,31 @@ class LiveBoard {
         (board) => {
           this.board = board;
           this.selection = normalize(board, this.selection);
-          this.draw();
+          this.reloadDetail();
         },
         (error: Error) => this.finish(1, `meto board: cannot read the slices: ${error.message}`),
       );
     }, SETTLE_MS);
+  }
+
+  /** The open card's files read again, after a change on disk; the chosen file stays chosen. */
+  private reloadDetail(): void {
+    const open = this.detail;
+    if (!open) return this.draw();
+    const slice = [...this.board.slices.open, ...this.board.slices.done].find((s) => s.id === open.slice.id);
+    if (!slice) {
+      this.detail = undefined;
+      return this.draw();
+    }
+    const chosenPath = open.files[open.chosen]?.path;
+    readDetail(this.root, slice).then(
+      (next) => {
+        if (this.detail?.slice.id !== slice.id) return;
+        this.detail = { ...next, chosen: Math.max(next.files.findIndex((f) => f.path === chosenPath), 0) };
+        this.draw();
+      },
+      (error: Error) => this.finish(1, `meto board: cannot read the slice's files: ${error.message}`),
+    );
   }
 
   /** Restores the terminal (raw mode off, main screen, cursor shown) and stops watching. */
@@ -138,6 +222,7 @@ export function runLive(
   board: Board,
   read: (root: string) => Promise<Board>,
   io: LiveIo = { input: process.stdin, output: process.stdout },
+  options: LiveOptions = {},
 ): Promise<number> {
-  return new LiveBoard(root, board, read, io).run();
+  return new LiveBoard(root, board, read, io, options.launch).run();
 }
