@@ -377,6 +377,19 @@ describe("board detail", () => {
     expect(line(lines, "slice-005-score-2.md")).not.toMatch(/\u001b\[3[12]m●/);
   });
 
+  it("after a new budget shows every round's files and round 1 of 3 for round 4", async () => {
+    await seed();
+    await write(
+      "slice-006",
+      "testing",
+      "\n## History\n- Round 1: gate FAIL (ai/rubric/slice-006-gate-1.md)\n- Round 2: gate FAIL (ai/rubric/slice-006-gate-2.md)\n- Round 3: gate FAIL (ai/rubric/slice-006-gate-3.md)\n- New budget\n",
+    );
+    for (const n of [1, 2, 3, 4]) await writeFile(join(root, `ai/rubric/slice-006-gate-${n}.md`), `GATE: FAIL\nCOMMIT: c${n}\n`);
+    const lines = renderDetail(await detailOf("slice-006"), WIDE);
+    expect(lines[0]).toContain("round 1 of 3");
+    for (const n of [1, 2, 3, 4]) expect(line(lines, `slice-006-gate-${n}.md`)).not.toBe("");
+  });
+
   it("shows a gate or score file's verdict and Summary before the rest", async () => {
     await seed();
     const detail = await detailOf("slice-005");

@@ -77,7 +77,7 @@ async function fileOf(root: string, group: string, path: string, slice?: Slice):
 export async function readDetail(root: string, slice: Slice): Promise<Detail> {
   const found: (DetailFile | undefined)[] = [await fileOf(root, "Slice", slice.file, slice)];
   if (slice.spec && insideRoot(root, slice.spec)) found.push(await fileOf(root, "Slice", slice.spec));
-  for (let round = 1; round <= ROUND_LIMIT; round++) {
+  for (let round = 1; round <= Math.max(slice.round, ROUND_LIMIT); round++) {
     found.push(await fileOf(root, `Round ${round}`, gateFilePath(slice.id, round)));
     found.push(await fileOf(root, `Round ${round}`, scoreFilePath(slice.id, round)));
   }
@@ -117,7 +117,7 @@ export function renderDetail(detail: Detail, size: Size, options: FrameOptions =
   const color = options.color ?? false;
   if (size.columns < 20) return [cutEnd(TOO_NARROW, size.columns)].slice(0, size.rows);
   const { slice } = detail;
-  const head = `${clean(slice.id)} · ${slice.status} · round ${slice.round} of ${ROUND_LIMIT}`;
+  const head = `${clean(slice.id)} · ${slice.status} · round ${slice.budgetRound} of ${ROUND_LIMIT}`;
   const lines = [color ? sgr(cutEnd(head, size.columns), "bold") : cutEnd(head, size.columns), cutEnd(clean(slice.title), size.columns), ""];
   let group = "";
   detail.files.forEach((file, i) => {

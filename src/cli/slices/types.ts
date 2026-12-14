@@ -22,8 +22,10 @@ export interface Slice {
   commits: string[];
   /** Rounds and budget markers from `## History`. */
   history: HistoryEntry[];
-  /** Round within the current budget; 1 when there is no History. */
+  /** Round number across all budgets, never restarting: files are named by it; 1 when there is no History. */
   round: number;
+  /** Round within the current budget (the limit counts these); 1 when there is no History. */
+  budgetRound: number;
   /** Date from the `Validated:` line the move to done writes. */
   validated: string | undefined;
 }

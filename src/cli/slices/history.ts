@@ -81,8 +81,15 @@ export function budgetRounds(history: HistoryEntry[]): RoundEntry[] {
   return rounds;
 }
 
-/** The round the slice is in: rounds after the last budget marker, plus one. No History is round 1. */
+/** The round the slice is in: one more than the highest round in History, so numbers never restart (D027). No History is round 1. */
 export function currentRound(history: HistoryEntry[]): number {
+  let highest = 0;
+  for (const e of history) if (e.kind === "round") highest = Math.max(highest, e.round);
+  return highest + 1;
+}
+
+/** The round within the current budget (1 to ROUND_LIMIT): rounds after the last budget marker, plus one. */
+export function budgetRound(history: HistoryEntry[]): number {
   return budgetRounds(history).length + 1;
 }
 

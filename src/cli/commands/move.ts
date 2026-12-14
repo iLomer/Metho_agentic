@@ -125,7 +125,7 @@ function today(): string {
 /** The slice file's new text and place for an allowed move. */
 function applyMove(slice: Slice, args: MoveArgs, files: RoundFiles, md: string): Change {
   const endsRound = slice.status === "testing" && (args.to === "done" || args.to === "todo");
-  const limitReached = endsRound && args.to === "todo" && files.round >= ROUND_LIMIT;
+  const limitReached = endsRound && args.to === "todo" && slice.budgetRound >= ROUND_LIMIT;
   const to: SliceStatus = limitReached ? "blocked" : args.to;
   const change: Change = { to, limitReached, text: setHeaderLine(md, "Status", to), target: slice.file, evidence: [] };
   if (to === "in-progress" && args.agent) change.text = setHeaderLine(change.text, "Agent", args.agent);
@@ -143,7 +143,7 @@ function applyMove(slice: Slice, args: MoveArgs, files: RoundFiles, md: string):
     if (limitReached) change.text = setHeaderLine(change.text, "Blocker", args.question ?? limitBlocker(slice, entry));
   }
   // Answering a slice blocked at the round limit gives it a new budget of rounds.
-  if (slice.status === "blocked" && to === "todo" && slice.round > ROUND_LIMIT) {
+  if (slice.status === "blocked" && to === "todo" && slice.budgetRound > ROUND_LIMIT) {
     change.text = appendHistoryLine(change.text, formatBudgetLine());
   }
   return change;

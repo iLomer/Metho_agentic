@@ -411,27 +411,27 @@ describe("meto move", () => {
       expect(blocker).toContain("ai/rubric/T-1-score-3.md");
     });
 
-    it("blocked to todo after the round limit starts a new budget: 3 more failed rounds before blocking again", async () => {
+    it("blocked to todo after the round limit starts a new budget: rounds 4, 5 and 6 fail before blocking again", async () => {
       const used = "- Round 1: gate FAIL (a)\n- Round 2: gate FAIL (b)\n- Round 3: gate FAIL (c)\n";
       await put("T-1", "blocked", `Commits: abc1234\n\n## History\n${used}`);
       commitAll();
 
       expect(await runMove(["T-1", "todo"], root)).toBe(0);
       expect(roundLines(await read("T-1")).slice(3)).toEqual(["- New budget"]);
-      for (const round of [1, 2]) {
+      for (const round of [4, 5]) {
         expect(await failRound("T-1", round)).toBe(0);
         expect(headerValue(await read("T-1"), "Status")).toBe("todo");
       }
-      expect(await failRound("T-1", 3)).toBe(0);
+      expect(await failRound("T-1", 6)).toBe(0);
       expect(err).toBe("");
 
       const text = await read("T-1");
       expect(headerValue(text, "Status")).toBe("blocked");
       expect(roundLines(text).slice(3)).toEqual([
         "- New budget",
-        "- Round 1: gate FAIL (ai/rubric/T-1-gate-1.md)",
-        "- Round 2: gate FAIL (ai/rubric/T-1-gate-2.md)",
-        "- Round 3: gate FAIL (ai/rubric/T-1-gate-3.md)",
+        "- Round 4: gate FAIL (ai/rubric/T-1-gate-4.md)",
+        "- Round 5: gate FAIL (ai/rubric/T-1-gate-5.md)",
+        "- Round 6: gate FAIL (ai/rubric/T-1-gate-6.md)",
       ]);
     });
 

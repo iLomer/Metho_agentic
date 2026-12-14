@@ -108,6 +108,18 @@ describe("meto gate", () => {
     expect(existsSync(join(root, `ai/rubric/${SLICE}-gate-1.md`))).toBe(false);
   });
 
+  it("after a new budget the next gate file is round 4 and earlier files stay untouched", { timeout: 60_000 }, async () => {
+    await setup([OK], slice());
+    const sha = commit();
+    const history = "- Round 1: gate FAIL\n- Round 2: gate FAIL\n- Round 3: gate FAIL\n- New budget\n";
+    await writeFile(join(root, `ai/slices/${SLICE}.md`), slice(`Commits: ${sha}\n\n## History\n${history}`));
+    await mkdir(join(root, "ai/rubric"), { recursive: true });
+    await writeFile(join(root, `ai/rubric/${SLICE}-gate-1.md`), "GATE: FAIL\nCOMMIT: old\n");
+    expect(await runGate([SLICE], root)).toBe(0);
+    expect(existsSync(join(root, `ai/rubric/${SLICE}-gate-4.md`))).toBe(true);
+    expect(await gateFile(1)).toBe("GATE: FAIL\nCOMMIT: old\n");
+  });
+
   it("a second run on the same commit after a pass runs nothing", { timeout: 60_000 }, async () => {
     await setup([OK], slice());
     const sha = commit();
