@@ -133,3 +133,83 @@ describe("meto gate", () => {
     expect(existsSync(join(root, "ai/rubric"))).toBe(false);
   });
 });
+
+describe("meto gate guards", () => {
+  const withCommits = async (sha: string): Promise<void> => {
+    await writeFile(join(root, `ai/slices/${SLICE}.md`), slice(`Commits: ${sha}\n`));
+  };
+
+  it("refuses when a tracked file outside ai/ is modified, naming it and writing nothing", { timeout: 60_000 }, async () => {
+    await setup([OK], slice());
+    await writeFile(join(root, "app.ts"), "a\n");
+    const sha = commit();
+    await withCommits(sha);
+    await writeFile(join(root, "app.ts"), "b\n");
+    await writeFile(join(root, "new.ts"), "n\n");
+    expect(await runGate([SLICE], root)).toBe(1);
+    expect(err).toContain("app.ts");
+    expect(err).toContain("new.ts");
+    expect(existsSync(join(root, "ai/rubric"))).toBe(false);
+  });
+
+  it("is not stopped by changes only under ai/", { timeout: 60_000 }, async () => {
+    await setup([OK], slice());
+    const sha = commit();
+    await withCommits(sha);
+    await writeFile(join(root, "ai/notes.md"), "x\n");
+    expect(await runGate([SLICE], root)).toBe(0);
+  });
+
+  it("fails naming the definition of done when a commit edited it, though commands pass", { timeout: 60_000 }, async () => {
+    await setup([OK], slice());
+    commit();
+    await writeFile(join(root, "ai/workflows/definition-of-done.md"), `# DoD\n\n## Gate\n${OK}\n\n## Protected paths\nai/workflows/definition-of-done.md\n\nmore\n`);
+    const sha = commit();
+    await withCommits(sha);
+    expect(await runGate([SLICE], root)).toBe(1);
+    expect(out).toContain("GATE: FAIL");
+    const text = await gateFile();
+    expect(text.split(/\r?\n/)[0]).toBe("GATE: FAIL");
+    expect(text).toContain("ai/workflows/definition-of-done.md");
+  });
+
+  it("fails on an edited protected path, not on a new file under the pattern", { timeout: 60_000 }, async () => {
+    await setup([OK], slice());
+    await writeFile(
+      join(root, "ai/workflows/definition-of-done.md"),
+      `# DoD\n\n## Gate\n${OK}\n\n## Protected paths\nai/workflows/definition-of-done.md\nlocked/**\n`,
+    );
+    await mkdir(join(root, "locked"));
+    await writeFile(join(root, "locked/a.txt"), "1\n");
+    commit();
+    await writeFile(join(root, "locked/b.txt"), "new\n");
+    const added = commit();
+    await withCommits(added);
+    expect(await runGate([SLICE], root)).toBe(0);
+    await rm(join(root, "ai/rubric"), { recursive: true });
+    await writeFile(join(root, "locked/a.txt"), "2\n");
+    const edited = commit();
+    await withCommits(edited);
+    expect(await runGate([SLICE], root)).toBe(1);
+    const text = await gateFile();
+    expect(text).toContain("GATE: FAIL");
+    expect(text).toContain("locked/a.txt");
+  });
+
+  it("with no Gate section prints a suggestion from package.json and changes no file", { timeout: 60_000 }, async () => {
+    await setup([OK], slice());
+    await writeFile(join(root, "ai/workflows/definition-of-done.md"), "# DoD\n\nNothing here.\n");
+    await writeFile(join(root, "package.json"), JSON.stringify({ scripts: { typecheck: "tsc", build: "x", test: "vitest", dev: "y" } }));
+    const sha = commit();
+    await withCommits(sha);
+    expect(await runGate([SLICE], root)).toBe(1);
+    expect(err).toContain("## Gate");
+    expect(err).toContain("npm run typecheck");
+    expect(err).toContain("npm run build");
+    expect(err).toContain("npm test");
+    expect(err).not.toContain("dev");
+    expect(err).toContain("ai/workflows/definition-of-done.md");
+    expect(existsSync(join(root, "ai/rubric"))).toBe(false);
+    expect(await readFile(join(root, "ai/workflows/definition-of-done.md"), "utf8")).toBe("# DoD\n\nNothing here.\n");
+  });
+});

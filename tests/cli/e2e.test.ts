@@ -206,6 +206,8 @@ describe("meto-cli binary", () => {
       '## Gate\nnode -e "process.exit(0)"\n\n## Protected paths\nai/workflows/definition-of-done.md\n',
     );
     await writeFile(join(dir, "ai/slices/slice-001.md"), "# slice-001 — First\n**Status:** testing\n\nCommits: abc1234\n");
+    spawnSync("git", ["add", "-A"], { cwd: dir });
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"], { cwd: dir });
     const run = meto(["gate", "slice-001"], dir);
     expect(run.stderr).toBe("");
     expect(run.code).toBe(0);
