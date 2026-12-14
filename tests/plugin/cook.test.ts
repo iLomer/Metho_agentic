@@ -49,6 +49,14 @@ describe("/meto:cook", () => {
     expect(calls[0].opts).toMatchObject({ model: "haiku", schema: { type: "object" } });
   });
 
+  it("only the round-1 status prompt asks to run meto board --open", async () => {
+    const { calls } = await runCook({}, { statuses: [twoEpics, done] });
+    const readers = of(calls, "reader");
+    expect(readers.length).toBeGreaterThanOrEqual(2);
+    expect(readers[0].prompt).toContain("`meto board --open`");
+    expect(readers[1].prompt).not.toContain("meto board");
+  });
+
   it("epic-less ready slices go to the developer one at a time with their model", async () => {
     const status = makeStatus({
       ...twoEpics,

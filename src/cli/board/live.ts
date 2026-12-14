@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Board } from "./columns.js";
 import { applyDetailKey, openRequest, readDetail, renderDetail, type Detail, type OpenRequest } from "./detail.js";
 import { renderFrame } from "./frame.js";
+import { paneLabel, setPaneLabel } from "./herdr.js";
 import { applyKey, initialSelection, normalize, readKeys, selectedSlice, type Key, type Selection } from "./keys.js";
 
 /** The terminal the board draws on and reads keys from. */
@@ -68,6 +69,7 @@ class LiveBoard {
   private watchers: FSWatcher[] = [];
   private timer: NodeJS.Timeout | undefined;
   private closed = false;
+  private labelled = "";
   private resolve: (code: number) => void = () => undefined;
   private readonly onData = (chunk: string): void => this.keys(chunk);
   private readonly onResize = (): void => this.draw();
@@ -100,8 +102,17 @@ class LiveBoard {
     });
   }
 
+  /** Inside Herdr, keeps the pane's sidebar label current; only a changed label is sent. */
+  private label(): void {
+    const text = paneLabel(this.board);
+    if (text === this.labelled) return;
+    this.labelled = text;
+    setPaneLabel(text, process.env);
+  }
+
   private draw(): void {
     if (this.closed || this.suspended) return;
+    this.label();
     const { output } = this.io;
     const size = { columns: output.columns || 80, rows: output.rows || 24 };
     try {

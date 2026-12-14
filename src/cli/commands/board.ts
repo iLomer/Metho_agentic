@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import type { Board } from "../board/columns.js";
 import { renderFrame } from "../board/frame.js";
 import { initialSelection } from "../board/keys.js";
+import { openBoard } from "../board/herdr.js";
 import { runLive } from "../board/live.js";
 import { findProjectRoot } from "../project-root.js";
 import { readSlices } from "../slices/read.js";
@@ -16,12 +17,14 @@ export async function readBoard(root: string): Promise<Board> {
 
 /** `meto board`: the live Board on a terminal; anywhere else, one plain frame. */
 export async function runBoard(args: string[], cwd: string): Promise<number> {
-  const unknown = args[0];
+  const open = args[0] === "--open";
+  const unknown = open ? args[1] : args[0];
   if (unknown !== undefined) {
     process.stderr.write(`unknown option: ${unknown}\n`);
     return 1;
   }
   const root = await findProjectRoot(cwd);
+  if (open) return openBoard(root, process.env, (text) => process.stdout.write(text));
   const board = await readBoard(root);
   const { stdin, stdout } = process;
   if (!stdin.isTTY || !stdout.isTTY) {

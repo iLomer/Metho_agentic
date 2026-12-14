@@ -269,9 +269,14 @@ function asObject(reply) {
 
 /** `{ status }` on success, `{ error }` (never empty) when the status cannot be read. */
 async function readStatus(phase) {
+  const openBoard =
+    phase === 'Round 1'
+      ? ' First, run `meto board --open` once in the project root; if it fails or prints nothing useful, ignore it and go on.'
+      : ''
   const failed = (text) => ({ error: text && String(text).trim() !== '' ? String(text) : 'unknown error' })
   const prompt =
     'Use the Bash tool (or the PowerShell tool if there is no Bash tool) to run exactly `meto status --json` in the project root, with nothing added. ' +
+    (openBoard ? openBoard.trim() + ' Its output is not part of your reply. ' : '') +
     'Return its JSON output unchanged as your reply. Copy it exactly, every field and every character, including the digest field. ' +
     'If the command fails or prints no JSON, return {"error": "<the command and its error output>"}.'
 

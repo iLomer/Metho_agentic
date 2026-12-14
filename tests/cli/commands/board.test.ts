@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { EventEmitter } from "node:events";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { readBoard } from "../../../src/cli/commands/board.js";
+import { basename, delimiter, join } from "node:path";
+import { readBoard, runBoard } from "../../../src/cli/commands/board.js";
 import type { Board } from "../../../src/cli/board/columns.js";
 import { renderFrame } from "../../../src/cli/board/frame.js";
 import { applyKey, initialSelection, readKeys, type Selection } from "../../../src/cli/board/keys.js";
@@ -393,5 +393,84 @@ describe("board detail", () => {
     expect(openRequest({}, "linux", "/p/f.md")).toEqual({ command: "xdg-open", args: ["/p/f.md"] });
     expect(openRequest({}, "darwin", "/p/f.md")).toEqual({ command: "open", args: ["/p/f.md"] });
     expect(openRequest({}, "win32", "C:\\p\\f.md")).toEqual({ command: "cmd", args: ["/c", "start", "", "C:\\p\\f.md"] });
+  });
+});
+
+describe("board in Herdr", () => {
+  let bin: string;
+
+  /** A fake `herdr` first on PATH: records each call as a JSON line, lists the panes it split, prints a new pane id on split. */
+  async function fakeHerdr(): Promise<void> {
+    bin = join(root, "bin");
+    await mkdir(bin);
+    const js = [
+      'const fs = require("fs"), path = require("path");',
+      "const args = process.argv.slice(2);",
+      'fs.appendFileSync(path.join(__dirname, "calls.log"), JSON.stringify(args) + "\\n");',
+      'const panes = path.join(__dirname, "panes.txt");',
+      'if (args[1] === "split") { fs.appendFileSync(panes, "pane-2\\n"); console.log("pane-2"); }',
+      'if (args[1] === "list") console.log("pane-1\\n" + (fs.existsSync(panes) ? fs.readFileSync(panes, "utf8") : ""));',
+    ].join("\n");
+    await writeFile(join(bin, "herdr.js"), js);
+    await writeFile(join(bin, "herdr.cmd"), '@node "%~dp0herdr.js" %*\r\n');
+    await writeFile(join(bin, "herdr"), '#!/bin/sh\nexec node "$(dirname "$0")/herdr.js" "$@"\n', { mode: 0o755 });
+    vi.stubEnv("PATH", bin + delimiter + (process.env.PATH ?? ""));
+  }
+
+  const calls = async (): Promise<string[][]> => {
+    const text = await readFile(join(bin, "calls.log"), "utf8").catch(() => "");
+    return text.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l) as string[]);
+  };
+
+  /** Runs `meto board --open` and returns what it printed. */
+  async function open(): Promise<string> {
+    const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    try {
+      expect(await runBoard(["--open"], root)).toBe(0);
+      return spy.mock.calls.map((c) => String(c[0])).join("");
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  beforeEach(async () => {
+    await fakeHerdr();
+    vi.stubEnv("HERDR_PANE_ID", "pane-1");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("prints the command outside Herdr and calls no herdr command", async () => {
+    vi.stubEnv("HERDR_ENV", "");
+    expect(await open()).toContain("meto board");
+    expect(await calls()).toEqual([]);
+  });
+
+  it("splits right without focus and runs the board in the new pane", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    await open();
+    expect(await calls()).toEqual([
+      ["pane", "split", "pane-1", "--direction", "right", "--no-focus"],
+      ["pane", "run", "pane-2", "meto board"],
+    ]);
+  });
+
+  it("a second --open while the board pane exists opens nothing new", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    await open();
+    await open();
+    expect((await calls()).filter((c) => c[1] === "split")).toHaveLength(1);
+  });
+
+  it("labels the session's pane with the counts, once per change", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    await write("slice-004", "in-progress");
+    await write("slice-005", "in-progress");
+    await write("slice-006", "blocked", "**Blocker:** q\n");
+    const input = Object.assign(new EventEmitter(), { setRawMode: () => input, setEncoding: () => input, resume: () => input, pause: () => input });
+    const output = Object.assign(new EventEmitter(), { columns: 120, rows: 40, write: () => true });
+    const done = runLive(root, await readBoard(root), readBoard, { input, output } as unknown as LiveIo);
+    await vi.waitFor(async () => expect(await calls()).toContainEqual(["pane", "label", "pane-1", "2 building · 1 needs you"]));
+    input.emit("data", "q");
+    expect(await done).toBe(0);
   });
 });
