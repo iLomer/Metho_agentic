@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { runInit } from "./commands/init.js";
 import { runGate } from "./commands/gate.js";
 import { runMigrate } from "./commands/migrate.js";
+import { runMove } from "./commands/move.js";
 import { runSlice } from "./commands/slice.js";
 import { runStatus } from "./commands/status.js";
 import {
@@ -17,7 +18,7 @@ import {
 // dist/cli/index.js -> package root is ../../
 const PACKAGE_JSON = new URL("../../package.json", import.meta.url);
 
-const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate"];
+const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate", "move"];
 
 const HELP = `Usage: meto-cli <command> [options]
 
@@ -29,6 +30,8 @@ Commands:
   migrate [--check] [--yes, -y]
                                Move a meto 0.x project to 2.0
   gate <slice> [--timeout S]   Run the Gate commands on the slice's last commit
+  move <slice> <status> [--agent L] [--reason R] [--blocker B]
+                               Move a slice and commit its file
 
 Options:
   --help, -h      Show this help
@@ -80,6 +83,8 @@ async function main(argv: string[]): Promise<number> {
       return runMigrate(args, root);
     case "gate":
       return runGate(args, root);
+    case "move":
+      return runMove(args, root);
   }
 
   if (Object.hasOwn(REMOVED_COMMANDS, command)) {

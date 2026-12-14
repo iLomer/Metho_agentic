@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -212,6 +212,21 @@ describe("meto-cli binary", () => {
     expect(run.stdout).toContain("GATE: PASS");
     expect(existsSync(join(dir, "ai/rubric/slice-001-gate-1.md"))).toBe(true);
     expect(meto(["--help"], dir).stdout).toContain("gate <slice>");
+  });
+
+  it("move takes a slice from todo to in-progress", { timeout: TEST_TIMEOUT }, async () => {
+    const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
+    expect(init.code).toBe(0);
+    spawnSync("git", ["config", "user.name", "t"], { cwd: dir });
+    spawnSync("git", ["config", "user.email", "t@t"], { cwd: dir });
+    await writeFile(join(dir, "ai/slices/slice-001.md"), "# slice-001 — First\n**Status:** todo\n\n## Body\n");
+    const run = meto(["move", "slice-001", "in-progress", "--agent", "meto:developer"], dir);
+    expect(run.stderr).toBe("");
+    expect(run.code).toBe(0);
+    const text = readFileSync(join(dir, "ai/slices/slice-001.md"), "utf8");
+    expect(text).toContain("**Status:** in-progress");
+    expect(text).toContain("**Agent:** meto:developer");
+    expect(meto(["--help"], dir).stdout).toContain("move <slice>");
   });
 
   it("--help lists migrate",{ timeout: TEST_TIMEOUT }, () => {
