@@ -38,7 +38,8 @@ const LABELS: readonly [string, string][] = [
 /** The slice number without its prefix: `Lom_Slice-0032` is `0032`. */
 export const shortId = (id: string): string => /(\d+)$/.exec(id)?.[1] ?? id;
 
-function dotTone(slice: Slice, waiting: string[]): Tone {
+/** The status dot's colour; a ready slice that waits on others is faint. */
+export function dotTone(slice: Slice, waiting: string[]): Tone {
   if (slice.status === "todo") return waiting.length > 0 ? "faint" : "cyan";
   const tones: Partial<Record<Slice["status"], Tone>> = { "in-progress": "accent", testing: "yellow", blocked: "red", done: "green" };
   return tones[slice.status] ?? "faint";
@@ -68,7 +69,7 @@ function headLine(slice: Slice, info: CardInfo, size: number): Seg[] {
 }
 
 /** "developer · 12m": the builder, without `meto:`, and how long ago its `started` time is. */
-function builder(agent: string | undefined, now: Date): string {
+export function builder(agent: string | undefined, now: Date): string {
   if (!agent) return "being built";
   const name = clean(agent.split("·")[0]).trim().replace(/^meto:/, "") || "builder";
   const started = Date.parse(/started\s+(\S+)/.exec(agent)?.[1] ?? "");
@@ -78,7 +79,7 @@ function builder(agent: string | undefined, now: Date): string {
 }
 
 /** "14 Dec" from an ISO date; "" when there is none. */
-function day(date: string | undefined): string {
+export function day(date: string | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(date ?? "");
   return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? m[2]}` : "";
 }

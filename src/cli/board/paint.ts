@@ -17,7 +17,12 @@ export type Tone =
   | "redBg"
   | "yellowBg"
   | "pendBg"
-  | "pill";
+  | "pill"
+  | "code"
+  | "head"
+  | "box"
+  | "side"
+  | "sideSel";
 
 export interface Style {
   fg?: Tone;
@@ -53,6 +58,11 @@ const HEX: Record<Tone, string> = {
   yellowBg: "#3b3420",
   pendBg: "#262930",
   pill: "#121317",
+  code: "#e8b86a",
+  head: "#c4b5fd",
+  box: "#1f2229",
+  side: "#1c1e24",
+  sideSel: "#2a2f3c",
 };
 
 /** Foreground codes of the basic colours; "text" keeps the terminal's own. */
@@ -73,15 +83,21 @@ const BASIC_FG: Record<Tone, number> = {
   yellowBg: 33,
   pendBg: 90,
   pill: 30,
+  code: 33,
+  head: 95,
+  box: 39,
+  side: 39,
+  sideSel: 39,
 };
 
-/** Background codes of the basic colours, each with the foreground that reads on it. */
-const BASIC_BG: Partial<Record<Tone, [number, number]>> = {
+/** Background codes of the basic colours, each with the foreground that reads on it (undefined keeps the style's own). */
+const BASIC_BG: Partial<Record<Tone, [number, number | undefined]>> = {
   greenBg: [42, 30],
   redBg: [41, 30],
   yellowBg: [43, 30],
   pendBg: [100, 37],
   accent: [45, 30],
+  sideSel: [100, undefined],
 };
 
 /** 24-bit colour where the terminal says it has it, the basic colours otherwise; none when colour is off. */
@@ -102,7 +118,7 @@ function truecolor(style: Style): string[] {
 function basic(style: Style): string[] {
   const params = style.faded ? ["2"] : [];
   const onBg = style.bg ? BASIC_BG[style.bg] : undefined;
-  if (onBg) return [...params, String(onBg[1]), String(onBg[0])];
+  if (onBg) return [...params, String(onBg[1] ?? BASIC_FG[style.fg ?? "text"]), String(onBg[0])];
   return [...params, String(BASIC_FG[style.fg ?? "text"])];
 }
 
@@ -113,15 +129,3 @@ export function sgrOf(style: Style | undefined, mode: ColorMode): string {
   const params = ["0", ...(style.bold ? ["1"] : []), ...(mode === "truecolor" ? truecolor(style) : basic(style))];
   return `\u001b[${params.join(";")}m`;
 }
-
-const SGR: Record<string, [number, number]> = {
-  bold: [1, 22],
-  dim: [2, 22],
-  red: [31, 39],
-  green: [32, 39],
-  yellow: [33, 39],
-  inverse: [7, 27],
-};
-
-/** `s` in one basic attribute, switched off after it (the card view paints with these). */
-export const sgr = (s: string, name: string): string => `\u001b[${SGR[name][0]}m${s}\u001b[${SGR[name][1]}m`;

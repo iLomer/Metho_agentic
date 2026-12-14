@@ -12,7 +12,7 @@ export interface RoundView {
   review: ScoreResult | undefined;
 }
 
-interface RoundFile {
+export interface RoundFile {
   round: number;
   kind: "gate" | "review";
 }
@@ -21,7 +21,7 @@ interface RoundFile {
  * What a rubric file name says after `<slice>-`: `gate-<n>.md` and `score-<n>.md`, and the 2.0 names
  * `score.md` (round 1), `retest-score.md` (round 2) and `retest-<n>-score.md` (round n+1).
  */
-function roundFile(rest: string): RoundFile | undefined {
+export function roundFile(rest: string): RoundFile | undefined {
   let m = /^gate-(\d+)\.md$/.exec(rest);
   if (m) return { round: Number(m[1]), kind: "gate" };
   if ((m = /^score-(\d+)\.md$/.exec(rest))) return { round: Number(m[1]), kind: "review" };
@@ -56,7 +56,8 @@ async function readOptional(path: string): Promise<string | undefined> {
   }
 }
 
-async function rubricNames(root: string): Promise<string[]> {
+/** The file names in `ai/rubric/`; none when the folder is missing. */
+export async function rubricNames(root: string): Promise<string[]> {
   try {
     return await readdir(join(root, "ai/rubric"));
   } catch (error) {

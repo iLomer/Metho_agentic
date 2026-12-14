@@ -130,7 +130,8 @@ class LiveBoard {
     const { output } = this.io;
     const size = { columns: output.columns || 80, rows: output.rows || 24 };
     try {
-      const lines = this.detail ? renderDetail(this.detail, size, { color: true }) : renderFrame(this.board, size, this.selection, { color: true, live: true });
+      const options = { color: true, live: true };
+      const lines = this.detail ? renderDetail(this.detail, size, { ...options, board: this.board }) : renderFrame(this.board, size, this.selection, options);
       // Each line erases its row first; rows below the frame are erased after it, without scrolling.
       const tail = lines.length < size.rows ? "\r\n\u001b[J" : "";
       output.write("\u001b[H" + lines.map((l) => "\u001b[2K" + l).join("\r\n") + tail);

@@ -9,6 +9,7 @@ import { renderFrame } from "../../../src/cli/board/frame.js";
 import { applyKey, initialSelection, readKeys, type Selection } from "../../../src/cli/board/keys.js";
 import { applyDetailKey, openRequest, readDetail, renderDetail, type Detail, type OpenRequest } from "../../../src/cli/board/detail.js";
 import { runLive, type LiveIo } from "../../../src/cli/board/live.js";
+import { decode } from "../../helpers/board-frame.js";
 
 const WIDE = { columns: 160, rows: 80 };
 
@@ -80,25 +81,32 @@ describe("board detail", () => {
     return readDetail(root, found!);
   }
 
-  const bodyOf = (lines: string[]): string[] => lines.slice(lines.findIndex(isRule) + 1);
-  const line = (lines: string[], text: string): string => lines.find((l) => l.includes(text)) ?? "";
+  /** The row of the rule under the card's header. */
+  const ruleRow = (lines: string[]): number => lines.findIndex((l) => /^ ─+$/.test(l));
+  /** The sidebar as read, top to bottom: group headings and "● label verdict" rows. */
+  const sidebar = (lines: string[]): string[] =>
+    lines
+      .slice(ruleRow(lines) + 1, -1)
+      .flatMap((l) => /^ [▌ ] (SLICE|ROUND \d+|● \w+(?: +(?:pass|fail|notes)(?= |$))?)/.exec(l)?.[1].replace(/ +/g, " ") ?? []);
 
-  it("lists the files grouped as Slice and Round N, with a dot from each first line", async () => {
+  it("the sidebar groups the files under SLICE and ROUND n, each with its verdict and a dot in its colour", async () => {
     await seed();
-    const lines = renderDetail(await detailOf("slice-005"), WIDE, { color: true });
-    const groups = ["Slice", "Round 1", "Round 2"].map((g) => lines.findIndex((l) => l.trim() === g));
-    expect(groups.every((i) => i >= 0)).toBe(true);
-    expect([...groups].sort((a, b) => a - b)).toEqual(groups);
-    expect(lines[0]).toContain("slice-005");
-    expect(lines[0]).toContain("testing");
-    expect(lines[0]).toContain("round 1 of 3");
-    expect(lines.join("\n")).toContain("Title of slice-005");
-    expect(line(lines, "slice-005.md")).not.toMatch(/\u001b\[3[12]m●/);
-    expect(line(lines, "s.md")).toContain("●");
-    expect(line(lines, "slice-005-gate-1.md")).toContain("\u001b[32m●");
-    expect(line(lines, "slice-005-score-1.md")).toContain("\u001b[31m●");
-    expect(line(lines, "slice-005-gate-2.md")).toContain("\u001b[31m●");
-    expect(line(lines, "slice-005-score-2.md")).not.toMatch(/\u001b\[3[12]m●/);
+    const detail = await detailOf("slice-005");
+    expect(sidebar(renderDetail(detail, WIDE))).toEqual(["SLICE", "● slice", "● spec", "ROUND 1", "● gate pass", "● review fail", "ROUND 2", "● gate fail", "● review notes"]);
+    const coloured = renderDetail(detail, WIDE, { color: true, env: {} });
+    const dots = coloured.map(decode).filter((r) => /^ [▌ ] ● (gate|review)/.test(r.text)).map((r) => r.styles[r.text.indexOf("●")].split(";"));
+    expect(dots.map((d) => ["32", "31", "33"].find((c) => d.includes(c)))).toEqual(["32", "31", "31", "33"]);
+  });
+
+  it("lists 2.0 score files under their rounds, with the verdict from their Outcome", async () => {
+    await write("slice-009", "done");
+    await mkdir(join(root, "ai/rubric"), { recursive: true });
+    await writeFile(join(root, "ai/rubric/slice-009-score.md"), "# Tester Rubric — Slice slice-009\n\n## Outcome\n\nCONDITIONAL PASS\n");
+    await writeFile(join(root, "ai/rubric/slice-009-retest-score.md"), "# Tester Rubric\n\n## Outcome\n\n**PASS**\n");
+    const detail = await detailOf("slice-009");
+    expect(sidebar(renderDetail(detail, WIDE))).toEqual(["SLICE", "● slice", "ROUND 1", "● review notes", "ROUND 2", "● review pass"]);
+    const review = renderDetail({ ...detail, chosen: 1 }, WIDE);
+    expect(review.join("\n")).toMatch(/~ CONDITIONAL PASS\s+review · round 1/);
   });
 
   it("after a new budget shows every round's files and round 1 of 3 for round 4", async () => {
@@ -110,29 +118,16 @@ describe("board detail", () => {
     );
     for (const n of [1, 2, 3, 4]) await writeFile(join(root, `ai/rubric/slice-006-gate-${n}.md`), `GATE: FAIL\nCOMMIT: c${n}\n`);
     const lines = renderDetail(await detailOf("slice-006"), WIDE);
-    expect(lines[0]).toContain("round 1 of 3");
-    for (const n of [1, 2, 3, 4]) expect(line(lines, `slice-006-gate-${n}.md`)).not.toBe("");
+    expect(lines.find((l) => l.includes("slice-006 · testing"))).toContain("round 1 of 3");
+    expect(sidebar(lines).filter((r) => r.startsWith("ROUND") || r.startsWith("● gate"))).toEqual(["ROUND 1", "● gate fail", "ROUND 2", "● gate fail", "ROUND 3", "● gate fail", "ROUND 4", "● gate fail"]);
   });
 
-  it("shows a gate or score file's verdict and Summary before the rest", async () => {
-    await seed();
-    const detail = await detailOf("slice-005");
-    const chosen = detail.files.findIndex((f) => f.path.endsWith("slice-005-score-1.md"));
-    const body = bodyOf(renderDetail({ ...detail, chosen }, WIDE)).join("\n");
-    const at = (t: string): number => body.indexOf(t);
-    expect(at("Result: FAIL")).toBeGreaterThanOrEqual(0);
-    expect(at("Result: FAIL")).toBeLessThan(at("## Summary"));
-    expect(at("## Summary")).toBeLessThan(at("the summary"));
-    expect(at("the summary")).toBeLessThan(at("## Findings"));
-    expect(at("the findings")).toBeLessThan(at("## Details"));
-    expect(at("the details")).toBeGreaterThan(0);
-  });
-
-  it("opens a blocked slice on its slice file with the Blocker first", async () => {
+  it("opens a blocked slice on its slice file with the NEEDS YOU box first", async () => {
     await write("slice-006", "blocked", "**Blocker:** which date format?\n");
     const detail = await detailOf("slice-006");
     expect(detail.files[detail.chosen].path).toBe("ai/slices/slice-006.md");
-    expect(bodyOf(renderDetail(detail, WIDE))[0]).toBe("Blocker: which date format?");
+    const lines = renderDetail(detail, WIDE);
+    expect(lines.findIndex((l) => l.includes("╭─ NEEDS YOU"))).toBe(ruleRow(lines) + 2);
   });
 
   describe("long files", () => {
@@ -149,42 +144,45 @@ describe("board detail", () => {
     }
     const keysOn = (d: Detail, input: string): Detail =>
       readKeys(input).reduce((cur, key) => applyDetailKey(cur, key, SMALL) ?? cur, d);
-    const body = (d: Detail): string[] => bodyOf(renderDetail(d, SMALL));
-    const marker = (d: Detail): string => body(d).find((l) => /^lines \d+–\d+ of \d+$/.test(l)) ?? "";
+    /** The numbered rows the pane shows, top to bottom. */
+    const shown = (d: Detail): number[] => renderDetail(d, SMALL).flatMap((l) => /\brow (\d+)\b/.exec(l)?.[1] ?? []).map(Number);
+    /** The column the scrollbar takes, from the row under the header's rule to the row above the hint. */
+    const scrollbar = (d: Detail): string => {
+      const lines = renderDetail(d, SMALL);
+      return lines.slice(ruleRow(lines) + 1, -1).map((l) => l[SMALL.columns - 2] ?? " ").join("");
+    };
 
-    it("shows the first screen and a lines x-y of n line when the file does not fit", async () => {
+    it("shows the first screen and a scrollbar when the file does not fit", async () => {
       const d = await longDetail();
       const lines = renderDetail(d, SMALL);
-      expect(lines.length).toBeLessThanOrEqual(SMALL.rows);
-      expect(marker(d)).toMatch(/^lines 1–\d+ of \d+$/);
-      expect(body(d)[0]).toBe("# slice-007 — Title of slice-007");
-      expect(body(d).join("\n")).not.toContain("row 100");
+      expect(lines.length).toBe(SMALL.rows);
+      expect(shown(d)[0]).toBe(1);
+      expect(shown(d)).not.toContain(100);
+      expect(scrollbar(d)).toMatch(/^ *┃+│+ *$/);
     });
 
-    it("shows no position line when the file fits", async () => {
+    it("shows no scrollbar when the file fits", async () => {
       await write("slice-008", "todo");
-      const d = await detailOf("slice-008");
-      expect(marker(d)).toBe("");
+      expect(scrollbar(await detailOf("slice-008")).trim()).toBe("");
     });
 
     it("moves by page and by line, to the ends, and stays in bounds", async () => {
       const d = await longDetail();
-      const total = Number(/of (\d+)$/.exec(marker(d))![1]);
-      const first = Number(/^lines 1–(\d+)/.exec(marker(d))![1]);
+      const view = shown(d).length;
       const lineDown = keysOn(d, "j");
-      expect(marker(lineDown)).toMatch(/^lines 2–/);
-      expect(marker(keysOn(lineDown, "k"))).toMatch(/^lines 1–/);
-      expect(marker(keysOn(d, "k"))).toMatch(/^lines 1–/);
-      expect(marker(keysOn(d, PGUP))).toMatch(/^lines 1–/);
+      expect(lineDown.scroll).toBe(1);
+      expect(keysOn(lineDown, "k").scroll).toBe(0);
+      expect(keysOn(d, "k").scroll).toBe(0);
+      expect(keysOn(d, PGUP).scroll).toBe(0);
       const page = keysOn(d, PGDN);
-      expect(marker(page)).toMatch(new RegExp(`^lines ${first + 1}–`));
-      expect(marker(keysOn(page, PGUP))).toMatch(/^lines 1–/);
+      expect(shown(page)[0]).toBe(shown(d)[view - 1] + 1);
+      expect(keysOn(page, PGUP).scroll).toBe(0);
       const end = keysOn(d, END);
-      expect(marker(end)).toBe(`lines ${total - first + 1}–${total} of ${total}`);
-      expect(body(end).join("\n")).toContain("row 100");
-      expect(marker(keysOn(end, "j"))).toBe(marker(end));
-      expect(marker(keysOn(end, PGDN))).toBe(marker(end));
-      expect(marker(keysOn(end, HOME))).toMatch(/^lines 1–/);
+      expect(shown(end).at(-1)).toBe(100);
+      expect(scrollbar(end)).toMatch(/^ *│+┃+ *$/);
+      expect(keysOn(end, "j").scroll).toBe(end.scroll);
+      expect(keysOn(end, PGDN).scroll).toBe(end.scroll);
+      expect(shown(keysOn(end, HOME))[0]).toBe(1);
     });
 
     it("choosing another file starts it at its top", async () => {
@@ -192,7 +190,8 @@ describe("board detail", () => {
       const down = keysOn(d, END);
       const other = { ...down, files: [...down.files, { ...down.files[0], path: "x.md" }] };
       const next = applyDetailKey(other, "down", SMALL)!;
-      expect(marker(next)).toMatch(/^lines 1–/);
+      expect(next.scroll).toBe(0);
+      expect(next.chosen).toBe(1);
     });
 
     it("the card view's key hint names the scroll keys, q and Esc, and fits 60 columns", async () => {

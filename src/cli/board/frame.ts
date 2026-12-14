@@ -8,8 +8,6 @@ import { colorMode, type Tone } from "./paint.js";
 import { cardRounds } from "./rounds.js";
 import { cutEnd, width } from "./text.js";
 
-export { sgr } from "./paint.js";
-
 export interface Size {
   columns: number;
   rows: number;
@@ -102,7 +100,7 @@ function countSegs(board: Board): Seg[] {
 }
 
 /** The `meto` pill, the project and its branch; the counts on the right when they fit. */
-function topBar(canvas: Canvas, board: Board): void {
+export function topBar(canvas: Canvas, board: Board): void {
   let x = canvas.put(1, 0, " meto ", { fg: "pill", bg: "accent", bold: true });
   x = canvas.put(x + 1, 0, board.project, { fg: "text", bold: true });
   if (board.branch) x = canvas.put(x + 1, 0, `· ${board.branch}`, { fg: "faint" });

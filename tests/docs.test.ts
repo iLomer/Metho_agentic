@@ -28,6 +28,10 @@ describe("README", () => {
     const board = readme.split("\n").find((l) => l.startsWith("| `meto-cli board`")) ?? "";
     for (const t of ["rounded box", "gate and review badge", "`COLORTERM`", "`truecolor`", "16 colours", "selected card's slice file"]) expect(board).toContain(t);
   });
+  it("README's board line names the card view's files, its Summary first and its keys", () => {
+    const board = readme.split("\n").find((l) => l.startsWith("| `meto-cli board`")) ?? "";
+    for (const t of ["sidebar", "Summary first", "`↑`/`↓`", "PgUp/PgDn", "`j`/`k`", "Home/End", "Esc"]) expect(board).toContain(t);
+  });
   it("README does not tell users to set a Status line or a FAILED VALIDATION note by hand", () => {
     expect(readme).not.toContain("one-word edit");
     expect(readme).not.toContain("`FAILED VALIDATION` note");

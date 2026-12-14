@@ -45,6 +45,11 @@ export class Canvas {
     return x;
   }
 
+  /** Paints a `w` by `h` block from (x, y) with spaces in `style` (a background). */
+  fill(x: number, y: number, w: number, h: number, style: Style): void {
+    for (let row = y; row < y + h; row++) this.put(x, row, " ".repeat(Math.max(w, 0)), style);
+  }
+
   /** Draws the segments one after another from column `x`, at most `max` columns; returns the columns drawn. */
   line(x: number, y: number, segs: Seg[], max = this.width): number {
     let at = x;
@@ -52,14 +57,14 @@ export class Canvas {
     return at - x;
   }
 
-  /** The rows as text, trailing blanks removed; with colour, each style change starts with its escape code. */
+  /** The rows as text, trailing blanks removed (painted ones only without colour); with colour, each style change starts with its escape code. */
   lines(mode: ColorMode): string[] {
     return this.rows.map((row) => this.render(row, mode));
   }
 
   private render(row: Cell[], mode: ColorMode): string {
     let last = row.length - 1;
-    while (last >= 0 && row[last].ch === " " && !row[last].style?.bg) last--;
+    while (last >= 0 && row[last].ch === " " && (mode === "none" || !row[last].style?.bg)) last--;
     let out = "";
     let current: string | undefined;
     for (let i = 0; i <= last; i++) {
