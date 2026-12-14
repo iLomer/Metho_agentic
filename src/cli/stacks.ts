@@ -265,6 +265,24 @@ const STACK_DODS: Record<Exclude<TechStack, "custom">, string> = {
   "flutter": FLUTTER_DOD,
 };
 
+/** The Gate commands per preset stack, in the order they run. Custom has none: `meto gate` suggests them. */
+const STACK_GATES: Record<Exclude<TechStack, "custom">, string[]> = {
+  "nextjs-supabase": ["npx tsc --noEmit", "npm run build", "npm test"],
+  "react-native": ["npx tsc --noEmit", "npm test"],
+  "nodejs-cli": ["npx tsc --noEmit", "npm run build", "npm test"],
+  "python-fastapi": ["mypy .", "pytest"],
+  "go": ["go build ./...", "go vet ./...", "go test ./..."],
+  "vite-react": ["npx tsc --noEmit", "npm run build", "npm test"],
+  "flutter": ["dart analyze", "flutter test"],
+};
+
+/** Paths no agent may change while a slice runs: the definition of done itself is always one. */
+const PROTECTED_PATHS = ["ai/workflows/definition-of-done.md"];
+
+function gateSections(stack: Exclude<TechStack, "custom">): string {
+  return `## Gate\n${STACK_GATES[stack].join("\n")}\n\n## Protected paths\n${PROTECTED_PATHS.join("\n")}`;
+}
+
 const NEXTJS_SUPABASE_GUIDELINES = `## Stack-Specific Guidelines (Next.js + Supabase)
 
 - **Components:** Max 200 lines per component. Extract hooks into \`use*.ts\` files
@@ -384,7 +402,7 @@ export function getDefinitionOfDone(
       : CUSTOM_STACK_DOD;
   }
 
-  return STACK_DODS[stack];
+  return `${gateSections(stack)}\n\n${STACK_DODS[stack]}`;
 }
 
 /**

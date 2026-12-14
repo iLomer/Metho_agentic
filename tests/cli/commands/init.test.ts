@@ -98,6 +98,24 @@ describe("initProject", () => {
     await expect(runGit(["rev-parse", "--verify", "HEAD"], dir)).rejects.toThrow();
   });
 
+  it("writes a Gate section and protected paths into a new definition of done", async () => {
+    await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    const lines = (await read("ai/workflows/definition-of-done.md")).split(/\r?\n/);
+    expect(lines).toContain("## Gate");
+    expect(lines).toContain("npm test");
+    expect(lines).toContain("## Protected paths");
+    expect(lines).toContain("ai/workflows/definition-of-done.md");
+  });
+
+  it("never overwrites an existing definition of done", async () => {
+    await mkdir(join(dir, "ai/workflows"), { recursive: true });
+    const mine = Buffer.from("# Mine\n");
+    await writeFile(join(dir, "ai/workflows/definition-of-done.md"), mine);
+    const result = await initProject(dir, { name: "demo", stack: "nodejs-cli" }, TEMPLATES);
+    expect(await readFile(join(dir, "ai/workflows/definition-of-done.md"))).toEqual(mine);
+    expect(result.skipped).toContain("ai/workflows/definition-of-done.md");
+  });
+
   it("creates a missing target folder", async () => {
     const target = join(dir, "nested", "app");
     const result = await initProject(target, { name: "app", stack: "go" }, TEMPLATES);
