@@ -1,10 +1,10 @@
 # meto
 
-meto is a Claude Code plugin plus a small command-line tool. The plugin holds the method: skills, agents, a build workflow and two hooks. The CLI (`meto-cli`) sets a project up, shows its slices and moves meto 0.x projects to 2.0.
+meto is a Claude Code plugin plus a small command-line tool. The plugin holds the method: skills, agents, a build workflow and two hooks. The CLI (`meto-cli`) sets a project up, shows its slices, runs the gate, moves slices and draws a live board, and moves meto 0.x projects to 2.x.
 
 You plan with `/meto:grill`, `/meto:spec` and `/meto:slices`. You build with `/meto:cook`, which runs a tester on every slice. You ship with `/meto:pr` and learn with `/meto:retro`, which improves the files the agents read next time. Your project keeps only its own state, in `ai/`. meto never upgrades those files.
 
-This is meto 2.0. The commands below name the version, so `npx` runs 2.0 and not an older copy it has cached. Coming from meto 0.x? See [Upgrading from 0.x](#upgrading-from-0x).
+This is meto 2.1. The commands below name the version, so `npx` runs 2.1 and not an older copy it has cached. Coming from meto 0.x? See [Upgrading from 0.x](#upgrading-from-0x).
 
 ## Requirements
 
@@ -25,7 +25,7 @@ claude plugin install meto@meto --scope project
 Then set meto up in the project, once:
 
 ```bash
-npx meto-cli@2.0.2 init
+npx meto-cli@2.1.0 init
 ```
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
@@ -60,7 +60,7 @@ The top of each file holds its state:
 **Seams:** the signup form component; the signup API route
 ```
 
-- **Status:** `backlog` (parked), `todo` (ready to build), `in-progress`, `testing` or `blocked`. Moving a slice is a one-word edit.
+- **Status:** `backlog` (parked), `todo` (ready to build), `in-progress`, `testing`, `blocked` or `done`. Nobody edits it by hand: `meto-cli move <slice> <status>` changes it and commits the file.
 - **Epic:** the epic whose paths hold the slice's files. A slice without one goes to the developer agent.
 - **Size:** XS, S, M or L. Anything larger is split.
 - **Model:** the model the work needs, such as `sonnet`.
@@ -84,11 +84,15 @@ git config meto.slicePrefix <yours>
 
 1. Starts one `meto:epic` agent per epic that has ready slices. Epics run at the same time only when their paths in `ai/swarm/domain-map.md` do not overlap.
 2. Builds the ready slices that have no epic with `meto:developer`, one at a time.
-3. Runs `meto:tester` on the slices in testing. A pass moves the slice to `ai/slices/done/` and writes a score to `ai/rubric/`. A fail sets it back to `todo` with a `FAILED VALIDATION` note, and a fresh agent builds it in a later round.
+3. Runs `meto:tester` on the slices in testing. The tester first runs `meto-cli gate <slice>`, which runs the Gate commands from the Definition of Done on the slice's last commit and writes `ai/rubric/<ID>-gate-<round>.md`. A pass moves the slice to `ai/slices/done/` with `meto-cli move` and writes `ai/rubric/<ID>-score-<round>.md`. A fail moves it back to `todo`, records the round in the slice's `## History`, and a fresh agent builds it in a later round.
+
+A slice gets 3 rounds. After a third failure `meto-cli move` sends it to `blocked` for you to decide; a `New budget` entry in its History gives it 3 more.
+
+An existing project adds its `## Gate` section to `ai/workflows/definition-of-done.md` once. If it is missing, `meto-cli gate` prints the section to paste.
 
 Cook skips `blocked` and `backlog` slices. It stops when nothing is left to build or test, or after 6 rounds by default. The agents commit their own work; cook commits nothing. Every agent returns before cook ends, so nothing is left running.
 
-An agent sets its slice to `in-progress` before it edits anything. If a run stops halfway, cook lists the slices still in progress the next time. When no agent is working one, set its `Status: todo` and run cook again.
+An agent sets its slice to `in-progress` before it edits anything. If a run stops halfway, cook lists the slices still in progress the next time. When no agent is working one, run `meto-cli move <slice> todo --reason "<why>"` and run cook again.
 
 Arguments are optional: `/meto:cook dry-run E3 E5 maxRounds=6`. A dry run shows what would run and starts nothing.
 
@@ -108,7 +112,7 @@ The handoff is `ai/handoff/current.md`. The main session overwrites it before a 
 
 ## CLI reference
 
-Run any command with `npx meto-cli@2.0.2 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
+Run any command with `npx meto-cli@2.1.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
 
 | Command | What it does |
 |---|---|
@@ -116,6 +120,9 @@ Run any command with `npx meto-cli@2.0.2 <command>`. Inside Claude Code the plug
 | `meto-cli status [--json]` | Shows the slices: counts, ready, in progress, blocked, testing, the epics that can run together, and problems. `--json` is for scripts and for cook. |
 | `meto-cli slice [count] [--prefix P]` | Reserves the next slice IDs (1 to 50, default 1). It checks `ai/slices/`, `ai/slices/done/` and `origin`. `--prefix` saves your prefix to git config. Without one it uses `slice`. |
 | `meto-cli migrate [--check] [--yes]` | Moves a meto 0.x project to 2.0. `--check` only lists the changes. `--yes` applies them without asking. |
+| `meto-cli gate <slice> [--timeout S]` | Runs the Gate commands from `ai/workflows/definition-of-done.md` on the slice's last commit and writes the round's gate file in `ai/rubric/`. `--timeout` is in seconds. |
+| `meto-cli move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]` | Moves a slice to a status and commits its file. It keeps the History, the 3-round limit and the `done/` folder. `in-progress` back to `todo` needs `--reason`. |
+| `meto-cli board` | A live board of the slices in the terminal: arrows move, `enter` opens a card (PgUp/PgDn scroll), `o` opens its session, `b` shows the backlog, `q` quits. Inside Herdr it opens in its own pane. |
 | `meto-cli --help`, `--version` | Shows help, or the installed version. |
 
 ## Upgrading from 0.x
@@ -125,13 +132,13 @@ Run `migrate` before or after the plugin install commands; the order does not ma
 First look at what would change. This writes nothing:
 
 ```bash
-npx meto-cli@2.0.2 migrate --check
+npx meto-cli@2.1.0 migrate --check
 ```
 
 Then run it. It lists the changes again and asks before it applies them:
 
 ```bash
-npx meto-cli@2.0.2 migrate
+npx meto-cli@2.1.0 migrate
 ```
 
 What happens:

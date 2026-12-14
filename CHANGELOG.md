@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-14
+
+### Added
+
+- `meto gate <slice>`: runs the Gate commands from the Definition of Done on the slice's last commit and writes `ai/rubric/<ID>-gate-<round>.md`. An existing project adds its `## Gate` section once; the command prints it when missing.
+- `meto move <slice> <status>`: the only way agents change a slice's status. It commits the slice file, writes the History and moves finished slices to `ai/slices/done/`. `in-progress` back to `todo` takes `--reason`.
+- A round limit: a slice gets 3 rounds, then `move` sends it to `blocked`. Round numbers never restart, so gate and score files (`<ID>-score-<round>.md`) keep their names.
+- `meto board`: a live terminal board of the slices with columns, scrolling card details and a backlog toggle. Inside Herdr it opens in its own pane and labels the session.
+- `status` reports slices whose status and History disagree.
+
+### Changed
+
+- The tester, developer, epic agents, cook guide, `/meto:pr` and `/meto:retro` use `gate` and `move` and read the per-round files.
+- Source and test files over 300 lines were split.
+
 ## [2.0.2] - 2026-12-10
 
 ### Changed
