@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { readBoard, runBoard } from "../../../src/cli/commands/board.js";
@@ -439,7 +440,11 @@ describe("board detail", () => {
 describe("board in Herdr", () => {
   let bin: string;
 
-  /** A fake `herdr` first on PATH: records each call as a JSON line, lists the panes it split, prints a new pane id on split. */
+  /**
+   * A fake `herdr` first on PATH that replays Herdr v0.9.5: a JSON envelope on stdout, a JSON error on stderr with
+   * exit 1 (`not_found` for a pane that is gone), exit 2 for a command Herdr does not have. It records each call.
+   * Live panes are kept in state.json; FAKE_HERDR_FAIL=<subcommand> makes that subcommand fail.
+   */
   async function fakeHerdr(): Promise<void> {
     bin = join(root, "bin");
     await mkdir(bin);
@@ -447,9 +452,23 @@ describe("board in Herdr", () => {
       'const fs = require("fs"), path = require("path");',
       "const args = process.argv.slice(2);",
       'fs.appendFileSync(path.join(__dirname, "calls.log"), JSON.stringify(args) + "\\n");',
-      'const panes = path.join(__dirname, "panes.txt");',
-      'if (args[1] === "split") { fs.appendFileSync(panes, "pane-2\\n"); console.log("pane-2"); }',
-      'if (args[1] === "list") console.log("pane-1\\n" + (fs.existsSync(panes) ? fs.readFileSync(panes, "utf8") : ""));',
+      'const file = path.join(__dirname, "state.json");',
+      'const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { live: ["w1:p1"], next: 2 };',
+      'const id = "cli:" + args.slice(0, 2).join(".");',
+      "const reply = (result) => console.log(JSON.stringify({ id, result }));",
+      "const fail = (code, message) => { console.error(JSON.stringify({ id, error: { code, message } })); process.exit(1); };",
+      'const info = (p, cwd) => ({ pane_id: p, terminal_id: "t" + p.split(":p")[1], workspace_id: "w1", tab_id: "w1:t1", focused: false, agent_status: "unknown", revision: 1, cwd: cwd || null });',
+      "const [group, sub, target] = args;",
+      'if (group !== "pane" || !["split", "get", "run", "report-metadata"].includes(sub)) { console.error("herdr pane commands: ..."); process.exit(2); }',
+      'if (process.env.FAKE_HERDR_FAIL === sub) fail("server_error", "the server is busy");',
+      'if (sub === "split") {',
+      '  if (args.includes("--current") && !process.env.HERDR_PANE_ID) fail("invalid_request", "--current needs a calling pane");',
+      '  const p = "w1:p" + state.next++;',
+      "  state.live.push(p);",
+      "  fs.writeFileSync(file, JSON.stringify(state));",
+      '  reply({ type: "pane_created", pane: info(p, args.includes("--cwd") ? args[args.indexOf("--cwd") + 1] : null) });',
+      '} else if (!state.live.includes(target)) fail("not_found", "pane " + target + " not found");',
+      'else reply(sub === "get" ? { type: "pane_info", pane: info(target) } : { type: "ok" });',
     ].join("\n");
     await writeFile(join(bin, "herdr.js"), js);
     await writeFile(join(bin, "herdr.cmd"), '@node "%~dp0herdr.js" %*\r\n');
@@ -462,56 +481,168 @@ describe("board in Herdr", () => {
     return text.split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l) as string[]);
   };
 
-  /** Runs `meto board --open` and returns what it printed. */
-  async function open(): Promise<string> {
-    const spy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+  async function closePane(id: string): Promise<void> {
+    const file = join(bin, "state.json");
+    const state = JSON.parse(await readFile(file, "utf8")) as { live: string[]; next: number };
+    await writeFile(file, JSON.stringify({ ...state, live: state.live.filter((p) => p !== id) }));
+  }
+
+  const printed = (spy: { mock: { calls: unknown[][] } }): string => spy.mock.calls.map((c) => String(c[0])).join("");
+
+  /** Runs `meto board --open`: its exit code and what it printed on stdout and stderr. */
+  async function open(): Promise<{ code: number; out: string; err: string }> {
+    const out = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
-      expect(await runBoard(["--open"], root)).toBe(0);
-      return spy.mock.calls.map((c) => String(c[0])).join("");
+      const code = await runBoard(["--open"], root);
+      return { code, out: printed(out), err: printed(err) };
     } finally {
-      spy.mockRestore();
+      out.mockRestore();
+      err.mockRestore();
     }
   }
 
+  /** The live board on fake streams; `frames` counts what it has drawn. */
+  async function startBoard(): Promise<{ input: EventEmitter; frames: () => number; done: Promise<number> }> {
+    let frames = 0;
+    const input = Object.assign(new EventEmitter(), { setRawMode: () => input, setEncoding: () => input, resume: () => input, pause: () => input });
+    const output = Object.assign(new EventEmitter(), { columns: 120, rows: 40, write: (s: string) => ((frames += s.includes("\u001b[H") ? 1 : 0), true) });
+    const done = runLive(root, await readBoard(root), readBoard, { input, output } as unknown as LiveIo);
+    return { input, frames: () => frames, done };
+  }
+
+  const listAi = async (): Promise<string[]> => (await readdir(join(root, "ai"), { recursive: true })).map(String).sort();
+
   beforeEach(async () => {
     await fakeHerdr();
-    vi.stubEnv("HERDR_PANE_ID", "pane-1");
+    const gitconfig = join(bin, "gitconfig");
+    await writeFile(gitconfig, "");
+    vi.stubEnv("GIT_CONFIG_GLOBAL", gitconfig);
+    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    vi.stubEnv("HERDR_PANE_ID", "w1:p1");
+    vi.stubEnv("METO_SESSION_PANE", "");
+    vi.stubEnv("FAKE_HERDR_FAIL", "");
   });
   afterEach(() => vi.unstubAllEnvs());
 
   it("prints the command outside Herdr and calls no herdr command", async () => {
     vi.stubEnv("HERDR_ENV", "");
-    expect(await open()).toContain("meto board");
+    const { code, out } = await open();
+    expect(code).toBe(0);
+    expect(out).toContain("meto board");
     expect(await calls()).toEqual([]);
   });
 
-  it("splits right without focus and runs the board in the new pane", async () => {
+  it("--open splits the calling pane right, without focus, in the project, and runs the board in the pane Herdr's JSON names", async () => {
     vi.stubEnv("HERDR_ENV", "1");
-    await open();
-    expect(await calls()).toEqual([
-      ["pane", "split", "pane-1", "--direction", "right", "--no-focus"],
-      ["pane", "run", "pane-2", "meto board"],
-    ]);
+    const { code, out } = await open();
+    expect(code).toBe(0);
+    expect(out).toContain("Opened the board");
+    const [split, run] = await calls();
+    expect(split.slice(0, 2)).toEqual(["pane", "split"]);
+    expect(split).toContain("--current");
+    expect(split[split.indexOf("--direction") + 1]).toBe("right");
+    expect(split).toContain("--no-focus");
+    expect(split[split.indexOf("--cwd") + 1]).toBe(root);
+    expect(run.slice(0, 3)).toEqual(["pane", "run", "w1:p2"]);
   });
 
-  it("a second --open while the board pane exists opens nothing new", async () => {
+  it("runs the board with this node and this script, quoted for the pane's shell, never a bare meto", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    const script = process.argv[1];
+    const odd = join(root, "it's mine", "index.js");
+    process.argv[1] = odd;
+    try {
+      await open();
+    } finally {
+      process.argv[1] = script;
+    }
+    const command = (await calls()).find((c) => c[1] === "run")?.[3];
+    // Herdr's default pane shell is PowerShell on Windows and a POSIX shell elsewhere.
+    const expected =
+      process.platform === "win32"
+        ? `& '${process.execPath}' '${odd.replace("'", "''")}' board`
+        : `'${process.execPath}' '${odd.replace("'", "'\\''")}' board`;
+    expect(command).toBe(expected);
+    expect(command).not.toMatch(/(^|\s)meto(\s|$)/);
+  });
+
+  it("a second --open reuses the board pane while pane get finds it, and opens a new one after not_found", async () => {
     vi.stubEnv("HERDR_ENV", "1");
     await open();
-    await open();
+    const again = await open();
+    expect(again.code).toBe(0);
+    expect(again.out).toContain("already open");
+    expect(await calls()).toContainEqual(["pane", "get", "w1:p2"]);
     expect((await calls()).filter((c) => c[1] === "split")).toHaveLength(1);
+
+    await closePane("w1:p2");
+    expect((await open()).code).toBe(0);
+    const after = await calls();
+    expect(after.filter((c) => c[1] === "split")).toHaveLength(2);
+    expect(after[after.length - 1].slice(0, 3)).toEqual(["pane", "run", "w1:p3"]);
+    expect((await open()).out).toContain("already open");
+    expect((await calls()).filter((c) => c[1] === "split")).toHaveLength(2);
   });
 
-  it("labels the session's pane with the counts, once per change", async () => {
+  it("keeps the board pane's ID in the git folder and writes nothing under ai/", async () => {
     vi.stubEnv("HERDR_ENV", "1");
+    const before = await listAi();
+    await open();
+    expect(await listAi()).toEqual(before);
+    const git = join(root, ".git");
+    const held: string[] = [];
+    for (const f of await readdir(git, { withFileTypes: true })) {
+      if (f.isFile() && (await readFile(join(git, f.name), "utf8")).trim() === "w1:p2") held.push(f.name);
+    }
+    expect(held).toHaveLength(1);
+  });
+
+  it("reports the counts on the session's pane with report-metadata --source meto, never pane label", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    await open();
+    const split = (await calls())[0];
+    expect(split[split.indexOf("--env") + 1]).toBe("METO_SESSION_PANE=w1:p1");
+    // The board pane as Herdr starts it: its own pane ID, and the session's pane passed along.
+    vi.stubEnv("HERDR_PANE_ID", "w1:p2");
+    vi.stubEnv("METO_SESSION_PANE", "w1:p1");
     await write("slice-004", "in-progress");
     await write("slice-005", "in-progress");
     await write("slice-006", "blocked", "**Blocker:** q\n");
-    const input = Object.assign(new EventEmitter(), { setRawMode: () => input, setEncoding: () => input, resume: () => input, pause: () => input });
-    const output = Object.assign(new EventEmitter(), { columns: 120, rows: 40, write: () => true });
-    const done = runLive(root, await readBoard(root), readBoard, { input, output } as unknown as LiveIo);
-    await vi.waitFor(async () => expect(await calls()).toContainEqual(["pane", "label", "pane-1", "2 building · 1 needs you"]));
+    const { input, done } = await startBoard();
+    const report = ["pane", "report-metadata", "w1:p1", "--source", "meto", "--token", "meto=2 building · 1 needs you"];
+    await vi.waitFor(async () => expect(await calls()).toContainEqual(report));
     input.emit("data", "q");
     expect(await done).toBe(0);
+    expect((await calls()).filter((c) => c[1] === "label")).toEqual([]);
+  });
+
+  it("a failing Herdr call prints one clear line: --open exits 1, the board keeps working", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    vi.stubEnv("FAKE_HERDR_FAIL", "split");
+    const opened = await open();
+    expect(opened.code).toBe(1);
+    expect(opened.err.trim().split("\n")).toHaveLength(1);
+    expect(opened.err).toContain("the server is busy");
+    expect(opened.err).not.toContain("{");
+
+    vi.stubEnv("FAKE_HERDR_FAIL", "report-metadata");
+    vi.stubEnv("METO_SESSION_PANE", "w1:p1");
+    await write("slice-004", "in-progress");
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    try {
+      const { input, frames, done } = await startBoard();
+      await vi.waitFor(() => expect(printed(err)).toContain("the server is busy"));
+      const drawn = frames();
+      input.emit("data", "\u001b[C");
+      expect(frames()).toBeGreaterThan(drawn);
+      input.emit("data", "q");
+      expect(await done).toBe(0);
+      expect(printed(err).split("\n").filter((l) => l.startsWith("meto board"))).toHaveLength(1);
+    } finally {
+      err.mockRestore();
+    }
   });
 });
 

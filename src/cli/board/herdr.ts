@@ -1,42 +1,109 @@
 import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { gitCommonDir } from "../git.js";
 import { boardColumns, type Board } from "./columns.js";
 
-/** Where the board remembers the pane it opened, so a second `--open` can reuse it. */
-const PANE_FILE = "ai/.board-pane";
+/** Where the board remembers the pane it opened: the repo's git folder, as slice reservations are, never `ai/`. */
+const PANE_FILE = "meto-board-pane";
+/** Tells the board pane which pane `--open` was called from: the session's pane, which carries the label. */
+const SESSION_PANE = "METO_SESSION_PANE";
+/** The reporter's name in Herdr, and the token holding the label (`$meto` in Herdr's sidebar rows). */
+const SOURCE = "meto";
+const TOKEN = "meto";
+/** A Herdr call that takes longer than this has failed. */
+const HERDR_TIMEOUT_MS = 10_000;
 
 /** True when the process runs inside a Herdr pane. */
 export const inHerdr = (env: NodeJS.ProcessEnv): boolean => env.HERDR_ENV === "1";
 
-/** Runs `herdr <args>`; resolves with its trimmed stdout, rejects when it fails or is missing. */
+/** Herdr's own words for a failed call: its JSON error message, else the first line it printed. */
+function failure(command: string, error: Error, stderr: string): Error {
+  try {
+    const body = (JSON.parse(stderr) as { error?: { code?: unknown; message?: unknown } }).error;
+    if (typeof body?.message === "string") return new Error(`${command} failed: ${body.message}`);
+  } catch {
+    // not Herdr's JSON error: use what it printed
+  }
+  const line = stderr.split(/\r?\n/).map((l) => l.trim()).find((l) => l !== "") ?? error.message;
+  return new Error(`${command} failed: ${line}`);
+}
+
+/** Runs `herdr <args>`; resolves with its stdout, rejects with one readable line when it fails, is missing or hangs. */
 function herdr(args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+  const command = `herdr ${args.slice(0, 2).join(" ")}`;
   return new Promise((resolve, reject) => {
+    let settled = false;
     // On Windows `herdr` may be a .cmd shim, which only `cmd /c` finds on PATH.
-    const [file, argv] = process.platform === "win32" ? ["cmd.exe", ["/c", "herdr", ...args]] : ["herdr", args];
-    execFile(file as string, argv as string[], { env, windowsHide: true }, (error, stdout) => {
-      if (error) reject(error);
-      else resolve(String(stdout).trim());
+    const [file, argv] = process.platform === "win32" ? ["cmd.exe", ["/d", "/c", "herdr", ...args]] : ["herdr", args];
+    const child = execFile(file, argv, { env, windowsHide: true }, (error, stdout, stderr) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(failure(command, error, String(stderr)));
+      else resolve(String(stdout));
     });
+    // A timer settles the call, so a grandchild that keeps the pipes open cannot leave it pending.
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      child.kill();
+      reject(new Error(`${command} failed: no reply after ${HERDR_TIMEOUT_MS / 1000} seconds`));
+    }, HERDR_TIMEOUT_MS);
   });
 }
 
-async function rememberedPane(root: string): Promise<string> {
+/** The file that remembers the board pane; undefined outside git, where nothing is remembered. */
+async function paneFile(root: string): Promise<string | undefined> {
+  const dir = await gitCommonDir(root);
+  return dir === undefined ? undefined : join(dir, PANE_FILE);
+}
+
+async function rememberedPane(file: string | undefined): Promise<string> {
+  if (file === undefined) return "";
   try {
-    return (await readFile(join(root, PANE_FILE), "utf8")).trim();
+    return (await readFile(file, "utf8")).trim();
   } catch {
     return "";
   }
 }
 
-/** True when Herdr still lists the pane. */
+/** True when `herdr pane get` finds the pane; a `not_found` error or any failure means it is gone. */
 async function paneExists(id: string, env: NodeJS.ProcessEnv): Promise<boolean> {
   if (id === "") return false;
   try {
-    return (await herdr(["pane", "list"], env)).split(/\s+/).includes(id);
+    await herdr(["pane", "get", id], env);
+    return true;
   } catch {
     return false;
   }
+}
+
+/** A path quoted for the pane's shell: Herdr starts PowerShell on Windows and a POSIX shell elsewhere. */
+function quote(path: string, platform: NodeJS.Platform): string {
+  // PowerShell also takes the typographic single quotes as quotes; doubling escapes each.
+  return platform === "win32" ? `'${path.replace(/['‘’‚‛]/g, "$&$&")}'` : `'${path.replace(/'/g, "'\\''")}'`;
+}
+
+/** The command that starts this same meto's board: the node binary and script that run now, never a bare `meto`. */
+function boardCommand(execPath: string, script: string, platform: NodeJS.Platform): string {
+  const call = `${quote(execPath, platform)} ${quote(script, platform)} board`;
+  return platform === "win32" ? `& ${call}` : call;
+}
+
+/** Splits the calling pane to the right, in the project, keeping focus; resolves with the new pane's ID from Herdr's JSON reply. */
+async function splitPane(root: string, env: NodeJS.ProcessEnv): Promise<string> {
+  const session = env.HERDR_PANE_ID ?? "";
+  const pass = session === "" ? [] : ["--env", `${SESSION_PANE}=${session}`];
+  const stdout = await herdr(["pane", "split", "--current", "--direction", "right", "--no-focus", "--cwd", root, ...pass], env);
+  let id: unknown;
+  try {
+    id = (JSON.parse(stdout) as { result?: { pane?: { pane_id?: unknown } } }).result?.pane?.pane_id;
+  } catch {
+    // not JSON: no pane ID
+  }
+  if (typeof id !== "string" || id === "") throw new Error("herdr pane split failed: its reply names no pane");
+  return id;
 }
 
 /** `meto board --open`: prints the command outside Herdr; inside, opens (or reuses) a board pane to the right. */
@@ -45,20 +112,19 @@ export async function openBoard(root: string, env: NodeJS.ProcessEnv, write: (te
     write("Run this in another terminal: meto board\n");
     return 0;
   }
-  if (await paneExists(await rememberedPane(root), env)) {
+  const file = await paneFile(root);
+  if (await paneExists(await rememberedPane(file), env)) {
     write("The board is already open in its Herdr pane.\n");
     return 0;
   }
   try {
-    const here = env.HERDR_PANE_ID ?? "";
-    const split = ["pane", "split", ...(here ? [here] : []), "--direction", "right", "--no-focus"];
-    const pane = await herdr(split, env);
-    await herdr(["pane", "run", pane, "meto board"], env);
-    await writeFile(join(root, PANE_FILE), pane + "\n");
+    const pane = await splitPane(root, env);
+    await herdr(["pane", "run", pane, boardCommand(process.execPath, process.argv[1] ?? "", process.platform)], env);
+    if (file !== undefined) await writeFile(file, pane + "\n");
     write("Opened the board in a new Herdr pane.\n");
     return 0;
   } catch (error) {
-    process.stderr.write(`meto board: herdr failed: ${(error as Error).message}\n`);
+    process.stderr.write(`meto board: ${(error as Error).message}\n`);
     return 1;
   }
 }
@@ -72,9 +138,9 @@ export function paneLabel(board: Board): string {
   return parts.length > 0 ? parts.join(" · ") : "idle";
 }
 
-/** Sets the label of the session's pane; does nothing outside Herdr, and never throws. */
-export function setPaneLabel(label: string, env: NodeJS.ProcessEnv): void {
-  if (!inHerdr(env)) return;
-  const here = env.HERDR_PANE_ID ?? "";
-  herdr(["pane", "label", ...(here ? [here] : []), label], env).catch(() => undefined);
+/** Reports the label on the session's pane as the `meto` token; does nothing outside Herdr or when no session pane was passed. */
+export async function reportLabel(label: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const session = env[SESSION_PANE] ?? "";
+  if (!inHerdr(env) || session === "") return;
+  await herdr(["pane", "report-metadata", session, "--source", SOURCE, "--token", `${TOKEN}=${label}`], env);
 }

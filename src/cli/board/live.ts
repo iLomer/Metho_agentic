@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Board } from "./columns.js";
 import { applyDetailKey, openRequest, readDetail, renderDetail, type Detail, type OpenRequest } from "./detail.js";
 import { renderFrame } from "./frame.js";
-import { paneLabel, setPaneLabel } from "./herdr.js";
+import { paneLabel, reportLabel } from "./herdr.js";
 import { applyKey, initialSelection, normalize, readKeys, selectedSlice, type Key, type Selection } from "./keys.js";
 
 /** The terminal the board draws on and reads keys from. */
@@ -70,6 +70,9 @@ class LiveBoard {
   private timer: NodeJS.Timeout | undefined;
   private closed = false;
   private labelled = "";
+  /** Label reports go one after another, so an older one never lands last. */
+  private labelling: Promise<void> = Promise.resolve();
+  private labelFailed = false;
   private resolve: (code: number) => void = () => undefined;
   private readonly onData = (chunk: string): void => this.keys(chunk);
   private readonly onResize = (): void => this.draw();
@@ -102,12 +105,19 @@ class LiveBoard {
     });
   }
 
-  /** Inside Herdr, keeps the pane's sidebar label current; only a changed label is sent. */
+  /** Inside Herdr, keeps the session pane's sidebar label current; only a changed label is sent. */
   private label(): void {
     const text = paneLabel(this.board);
     if (text === this.labelled) return;
     this.labelled = text;
-    setPaneLabel(text, process.env);
+    this.labelling = this.labelling.then(() => reportLabel(text, process.env)).catch((error: Error) => this.labelError(error));
+  }
+
+  /** A failed report costs only the label: the first failure prints one line, and the board goes on. */
+  private labelError(error: Error): void {
+    if (this.labelFailed || this.closed) return;
+    this.labelFailed = true;
+    process.stderr.write(`meto board: ${error.message}\n`);
   }
 
   private draw(): void {

@@ -1,6 +1,6 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
-import { gitEnv, runGit } from "../git.js";
+import { basename, join } from "node:path";
+import { gitCommonDir, gitEnv, runGit } from "../git.js";
 import { findProjectRoot } from "../project-root.js";
 
 const PREFIX_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
@@ -32,15 +32,6 @@ export interface SliceSources {
 }
 
 const stripMd = (file: string): string => file.replace(/\.md$/, "");
-
-/** The repo's common git dir, shared by all its worktrees, so reservations are too. */
-async function gitDir(root: string): Promise<string | undefined> {
-  try {
-    return resolve(root, await runGit(["rev-parse", "--git-common-dir"], root));
-  } catch {
-    return undefined;
-  }
-}
 
 async function readReservations(dir: string): Promise<Record<string, number>> {
   try {
@@ -89,13 +80,13 @@ export const defaultSliceSources: SliceSources = {
     }
   },
   async reserved(root, prefix) {
-    const dir = await gitDir(root);
+    const dir = await gitCommonDir(root);
     if (!dir) return 0;
     const n = (await readReservations(dir))[prefix];
     return typeof n === "number" && Number.isFinite(n) ? n : 0;
   },
   async saveReserved(root, prefix, n) {
-    const dir = await gitDir(root);
+    const dir = await gitCommonDir(root);
     if (!dir) return;
     const all = await readReservations(dir);
     all[prefix] = n;
@@ -146,7 +137,7 @@ export async function runSlice(args: string[], cwd: string): Promise<number> {
   }
 
   const root = await findProjectRoot(cwd);
-  const inGit = (await gitDir(root)) !== undefined;
+  const inGit = (await gitCommonDir(root)) !== undefined;
   let prefix = prefixArg;
   if (inGit) {
     if (prefix) {
