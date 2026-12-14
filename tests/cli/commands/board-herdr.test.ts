@@ -70,7 +70,7 @@ describe("board in Herdr", () => {
       "const fail = (code, message) => { console.error(JSON.stringify({ id, error: { code, message } })); process.exit(1); };",
       'const info = (p, cwd) => ({ pane_id: p, terminal_id: "t" + p.split(":p")[1], workspace_id: "w1", tab_id: "w1:t1", focused: false, agent_status: "unknown", revision: 1, cwd: cwd || null });',
       "const [group, sub, target] = args;",
-      'if (group !== "pane" || !["split", "get", "run", "report-metadata"].includes(sub)) { console.error("herdr pane commands: ..."); process.exit(2); }',
+      'if (group !== "pane" || !["split", "get", "run", "report-metadata", "close"].includes(sub)) { console.error("herdr pane commands: ..."); process.exit(2); }',
       'if (process.env.FAKE_HERDR_FAIL === sub) fail("server_error", "the server is busy");',
       'if (sub === "split") {',
       '  if (args.includes("--current") && !process.env.HERDR_PANE_ID) fail("invalid_request", "--current needs a calling pane");',
@@ -79,6 +79,7 @@ describe("board in Herdr", () => {
       "  fs.writeFileSync(file, JSON.stringify(state));",
       '  reply({ type: "pane_created", pane: info(p, args.includes("--cwd") ? args[args.indexOf("--cwd") + 1] : null) });',
       '} else if (!state.live.includes(target)) fail("not_found", "pane " + target + " not found");',
+      'else if (sub === "close") { state.live = state.live.filter((p) => p !== target); fs.writeFileSync(file, JSON.stringify(state)); reply({ type: "ok" }); }',
       'else reply(sub === "get" ? { type: "pane_info", pane: info(target) } : { type: "ok" });',
     ].join("\n");
     await writeFile(join(bin, "herdr.js"), js);
@@ -135,7 +136,7 @@ describe("board in Herdr", () => {
     vi.stubEnv("METO_SESSION_PANE", "");
     vi.stubEnv("FAKE_HERDR_FAIL", "");
   });
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => (vi.unstubAllEnvs(), vi.restoreAllMocks()));
 
   it("prints the command outside Herdr and calls no herdr command", async () => {
     vi.stubEnv("HERDR_ENV", "");
@@ -227,6 +228,47 @@ describe("board in Herdr", () => {
     input.emit("data", "q");
     expect(await done).toBe(0);
     expect((await calls()).filter((c) => c[1] === "label")).toEqual([]);
+  });
+
+  async function openedBoard(): Promise<{ input: EventEmitter; done: Promise<number> }> {
+    vi.stubEnv("HERDR_ENV", "1");
+    await open();
+    vi.stubEnv("HERDR_PANE_ID", "w1:p2");
+    vi.stubEnv("METO_SESSION_PANE", "w1:p1");
+    vi.stubEnv("METO_OWNS_PANE", "1");
+    return startBoard();
+  }
+
+  it("quitting a board that --open started clears the label on the session pane, closes its own pane and forgets it", async () => {
+    const { input, done } = await openedBoard();
+    input.emit("data", "q");
+    expect(await done).toBe(0);
+    const all = await calls();
+    expect(all).toContainEqual(["pane", "report-metadata", "w1:p1", "--source", "meto", "--clear-token", "meto"]);
+    expect(all.filter((c) => c[1] === "report-metadata" && c[2] === "w1:p2")).toEqual([]);
+    expect(all.filter((c) => c[1] === "close")).toEqual([["pane", "close", "w1:p2"]]);
+    expect(await readdir(join(root, ".git"))).not.toContain("meto-board-pane");
+    vi.stubEnv("HERDR_PANE_ID", "w1:p1");
+    expect((await open()).out).toContain("Opened the board");
+    expect((await calls()).filter((c) => c[1] === "split")).toHaveLength(2);
+  });
+
+  it("a board started by hand inside Herdr never closes a pane, even on a signal", async () => {
+    vi.stubEnv("HERDR_ENV", "1");
+    vi.stubEnv("HERDR_PANE_ID", "w1:p1");
+    const { done } = await startBoard();
+    process.emit("SIGTERM");
+    expect(await done).toBe(143);
+    expect((await calls()).filter((c) => c[1] === "close")).toEqual([]);
+  });
+
+  it("when herdr fails at quit the board still exits 0, prints nothing and restores the terminal", async () => {
+    const { input, done } = await openedBoard();
+    vi.stubEnv("FAKE_HERDR_FAIL", "close");
+    const err = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    input.emit("data", "q");
+    expect(await done).toBe(0);
+    expect(printed(err)).toBe("");
   });
 
   it("a failing Herdr call prints one clear line: --open exits 1, the board keeps working", async () => {

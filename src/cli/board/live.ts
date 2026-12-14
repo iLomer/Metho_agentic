@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Board } from "./columns.js";
 import { applyDetailKey, openRequest, readDetail, renderDetail, type Detail, type OpenRequest } from "./detail.js";
 import { renderFrame } from "./frame.js";
-import { paneLabel, reportLabel } from "./herdr.js";
+import { leaveHerdr, paneLabel, reportLabel } from "./herdr.js";
 import { applyKey, initialSelection, normalize, readKeys, selectedSlice, type Key, type Selection } from "./keys.js";
 
 /** The terminal the board draws on and reads keys from. */
@@ -233,7 +233,8 @@ class LiveBoard {
     input.pause();
     output.write(LEAVE);
     if (message) process.stderr.write(message + "\n");
-    this.resolve(code);
+    // Pending label reports land first, so none arrives after the clear.
+    void this.labelling.then(() => leaveHerdr(this.root, process.env)).finally(() => this.resolve(code));
   }
 }
 

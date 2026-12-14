@@ -29,7 +29,15 @@ export interface Detail {
   scroll?: number;
 }
 
-const TOO_NARROW = "meto board: widen the terminal to see the slice";
+/** The key hint, longest first: the first one that fits the width is shown. */
+const HINTS = [
+  "up/down file · pgup/pgdn j/k home/end scroll · o open in editor · esc back · q quit",
+  "up/down file · pgup/pgdn j/k home/end scroll · o open · esc back · q quit",
+  "pgup/pgdn j/k home/end scroll · o open · esc back · q quit",
+  "pgup/pgdn j/k home/end scroll · esc back · q quit",
+  "scroll pgup/pgdn j/k · q quit",
+];
+const TOO_NARROW ="meto board: widen the terminal to see the slice";
 
 async function readOptional(path: string): Promise<string | undefined> {
   try {
@@ -165,7 +173,7 @@ export function renderDetail(detail: Detail, size: Size, options: FrameOptions =
   const { body, view, scroll, fits } = paneOf(detail, size);
   lines.push(...body.slice(scroll, scroll + view));
   if (!fits) lines.push(`lines ${scroll + 1}–${Math.min(scroll + view, body.length)} of ${body.length}`);
-  const hint = cutEnd("up/down file · pgup/pgdn j/k scroll · o open in editor · esc back · q quit", size.columns);
+  const hint = cutEnd(HINTS.find((h) => width(h) <= size.columns) ?? HINTS[HINTS.length - 1], size.columns);
   return [...lines, ...(lines.length < size.rows ? [color ? sgr(hint, "dim") : hint] : [])].slice(0, Math.max(size.rows, 0));
 }
 

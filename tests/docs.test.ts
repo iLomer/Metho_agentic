@@ -18,6 +18,12 @@ describe("README", () => {
   it("README describes gate, move, the round limit and the board", () => {
     for (const t of ["meto-cli gate", "meto-cli move", "3 rounds", "live board"]) expect(readme).toContain(t);
   });
+  it("README explains the $meto sidebar setting and what o opens", () => {
+    expect(readme).toContain("`$meto`");
+    expect(readme).toContain("[ui.sidebar.agents]");
+    expect(readme).toContain("`$VISUAL`");
+    expect(readme).not.toContain("opens its session");
+  });
   it("README does not tell users to set a Status line or a FAILED VALIDATION note by hand", () => {
     expect(readme).not.toContain("one-word edit");
     expect(readme).not.toContain("`FAILED VALIDATION` note");

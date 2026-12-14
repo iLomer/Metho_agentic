@@ -195,6 +195,15 @@ describe("board detail", () => {
       expect(marker(next)).toMatch(/^lines 1–/);
     });
 
+    it("the card view's key hint names the scroll keys, q and Esc, and fits 60 columns", async () => {
+      const d = await longDetail();
+      for (const columns of [60, 80, 120]) {
+        const last = renderDetail(d, { columns, rows: 40 }).at(-1) ?? "";
+        expect(last.length).toBeLessThanOrEqual(columns);
+        for (const t of ["pgup/pgdn", "j/k", "home/end", "esc back", "q quit"]) expect(last).toContain(t);
+      }
+    });
+
     it("help and the key hint name Enter, not clicks", async () => {
       const board = await readBoard(root);
       const frame = renderFrame(board, WIDE, initialSelection(board)).join("\n");

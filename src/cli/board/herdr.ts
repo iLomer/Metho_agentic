@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gitCommonDir } from "../git.js";
 import { boardColumns, type Board } from "./columns.js";
@@ -8,6 +8,8 @@ import { boardColumns, type Board } from "./columns.js";
 const PANE_FILE = "meto-board-pane";
 /** Tells the board pane which pane `--open` was called from: the session's pane, which carries the label. */
 const SESSION_PANE = "METO_SESSION_PANE";
+/** Set by `--open` in the board pane it starts: that pane belongs to the board, which closes it on quit. */
+const OWNS_PANE = "METO_OWNS_PANE";
 /** The reporter's name in Herdr, and the token holding the label (`$meto` in Herdr's sidebar rows). */
 const SOURCE = "meto";
 const TOKEN = "meto";
@@ -94,7 +96,7 @@ function boardCommand(execPath: string, script: string, platform: NodeJS.Platfor
 /** Splits the calling pane to the right, in the project, keeping focus; resolves with the new pane's ID from Herdr's JSON reply. */
 async function splitPane(root: string, env: NodeJS.ProcessEnv): Promise<string> {
   const session = env.HERDR_PANE_ID ?? "";
-  const pass = session === "" ? [] : ["--env", `${SESSION_PANE}=${session}`];
+  const pass = [...(session === "" ? [] : ["--env", `${SESSION_PANE}=${session}`]), "--env", `${OWNS_PANE}=1`];
   const stdout = await herdr(["pane", "split", "--current", "--direction", "right", "--no-focus", "--cwd", root, ...pass], env);
   let id: unknown;
   try {
@@ -136,6 +138,27 @@ export function paneLabel(board: Board): string {
   if (count("Building") > 0) parts.push(`${count("Building")} building`);
   if (count("Needs you") > 0) parts.push(`${count("Needs you")} needs you`);
   return parts.length > 0 ? parts.join(" · ") : "idle";
+}
+
+/**
+ * On quit, inside Herdr: clears the `meto` token on the session's pane; for a board that `--open` started, also forgets
+ * the stored pane ID and closes the board's own pane. Never throws and prints nothing: a failed call costs only its step.
+ */
+export async function leaveHerdr(root: string, env: NodeJS.ProcessEnv): Promise<void> {
+  if (!inHerdr(env)) return;
+  const session = env[SESSION_PANE] ?? "";
+  if (session !== "") {
+    await herdr(["pane", "report-metadata", session, "--source", SOURCE, "--clear-token", TOKEN], env).catch(() => undefined);
+  }
+  const own = env.HERDR_PANE_ID ?? "";
+  if (env[OWNS_PANE] !== "1" || own === "") return;
+  try {
+    const file = await paneFile(root);
+    if (file !== undefined && (await rememberedPane(file)) === own) await rm(file, { force: true });
+  } catch {
+    // the stored ID stays; the next --open finds the pane gone
+  }
+  await herdr(["pane", "close", own], env).catch(() => undefined);
 }
 
 /** Reports the label on the session's pane as the `meto` token; does nothing outside Herdr or when no session pane was passed. */
