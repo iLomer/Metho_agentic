@@ -514,3 +514,52 @@ describe("board in Herdr", () => {
     expect(await done).toBe(0);
   });
 });
+
+describe("board uses its width", () => {
+  const long40 = "Make the export keep the old column order";
+  const cells = (frame: string[]): string[] => frame.flatMap((l) => l.split("│").map((c) => c.trim()));
+
+  it("shows a 40-character title whole at 140 columns with two empty columns", async () => {
+    const title = long40.slice(0, 40).trim();
+    await writeFile(join(root, "ai/slices/slice-001.md"), `# slice-001 — ${title}\n**Status:** todo\n`);
+    await write("slice-002", "in-progress");
+    await write("slice-003", "testing");
+    const frame = await frameOf({ columns: 140, rows: 40 });
+    expect(title.length).toBeGreaterThanOrEqual(38);
+    expect(cells(frame)).toContain(title);
+  });
+
+  it("wraps a title too long for one line onto a second line, and cuts only after that", async () => {
+    const title = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon";
+    await writeFile(join(root, "ai/slices/slice-001.md"), `# slice-001 — ${title}\n**Status:** todo\n`);
+    await write("slice-004", "blocked");
+    const frame = await frameOf({ columns: 100, rows: 40 });
+    const ready = column(frame, "Ready").map((c) => c.replace(/^>/, ""));
+    expect(ready[0]).toBe("slice-001");
+    expect(ready[1]).toMatch(/^alpha beta/);
+    expect(ready[1]).not.toMatch(/…$/);
+    expect(ready[2]).toMatch(/…$/);
+    expect(ready).toHaveLength(3);
+    const short = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi";
+    await writeFile(join(root, "ai/slices/slice-001.md"), `# slice-001 — ${short}\n**Status:** todo\n`);
+    const second = column(await frameOf({ columns: 100, rows: 40 }), "Ready").map((c) => c.replace(/^>/, ""));
+    expect(second.join(" ")).toContain(short);
+  });
+
+  it("makes an empty column no wider than its heading and count", async () => {
+    await write("slice-002", "todo");
+    const frame = await frameOf({ columns: 140, rows: 40 });
+    const row = frame[titleRow(frame)].split("│");
+    expect(row[1]).toBe(" Building 0 ");
+    expect(row[2]).toBe(" Testing 0 ");
+    expect(row[3]).toBe(" Needs you 0 ");
+    expect(row[4]).toBe(" Done 0 ");
+  });
+
+  it("at 60 columns shows every heading in full with short names and fits the width", async () => {
+    await everyStatus();
+    const frame = await frameOf({ columns: 60, rows: 40 });
+    expect(titles(frame)).toEqual(["Ready 2", "Build 1", "Test 1", "You 1", "Done 3"]);
+    for (const line of frame) expect(line.length).toBeLessThanOrEqual(60);
+  });
+});

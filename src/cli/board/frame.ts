@@ -53,11 +53,53 @@ function paint(text: string, kind: Kind): string {
   }
 }
 
-/** Widths of `n` columns sharing `total` columns with a separator between each two; the first ones take the remainder. */
-function columnWidths(total: number, n: number): number[] {
-  const available = total - (n - 1);
-  const base = Math.floor(available / n);
-  return Array.from({ length: n }, (_, i) => base + (i < available - base * n ? 1 : 0));
+/** `total` columns shared by `n` cells; the first ones take the remainder. */
+function share(total: number, n: number): number[] {
+  const base = Math.floor(total / n);
+  return Array.from({ length: n }, (_, i) => base + (i < total - base * n ? 1 : 0));
+}
+
+/** The widest a column asks for: room for a title on one line. */
+const MAX_DEMAND = 44;
+
+/** What a column would like: its longest line with room for the marker and the gap, capped. */
+function demand(c: Column): number {
+  const lines = c.cards.flatMap((slice) => cardLines(slice, 1000, c.waiting?.get(slice.id)).filter((l) => l.kind !== "blocker"));
+  return Math.min(MAX_DEMAND, Math.max(MIN_COLUMN, 2 + Math.max(0, ...lines.map((l) => width(l.text)))));
+}
+
+/** `total` columns split by what each asks for: the small asks are met first, the big ones share the rest, spare room goes round. */
+function byDemand(total: number, asks: number[]): number[] {
+  const out = asks.map(() => 0);
+  let left = total;
+  const order = asks.map((_, i) => i).sort((a, b) => asks[a] - asks[b]);
+  order.forEach((i, k) => {
+    out[i] = Math.min(asks[i], Math.floor(left / (order.length - k)));
+    left -= out[i];
+  });
+  share(left, asks.length).forEach((extra, i) => (out[i] += extra));
+  return out;
+}
+
+/** Short headings for narrow terminals. */
+const SHORT: Record<string, string> = { Ready: "Ready", Building: "Build", Testing: "Test", "Needs you": "You", Done: "Done" };
+
+const heading = (c: Column, short: boolean): Column => (short ? { ...c, title: SHORT[c.title] ?? c.title } : c);
+
+/** Widths of the columns: an empty one takes its heading and count, the others share the rest. Headings turn short when a full one does not fit. */
+function layout(columns: Column[], total: number): { widths: number[]; short: boolean } {
+  const avail = total - (columns.length - 1);
+  const even = share(avail, columns.length);
+  let widths = even;
+  for (const short of [false, true]) {
+    const need = columns.map((c) => 2 + width(`${heading(c, short).title} ${c.count}`));
+    const busy = columns.map((c, i) => (c.cards.length > 0 ? i : -1)).filter((i) => i >= 0);
+    const rest = avail - columns.reduce((sum, c, i) => sum + (busy.includes(i) ? 0 : need[i]), 0);
+    const parts = busy.length > 0 ? byDemand(Math.max(rest, 0), busy.map((i) => demand(columns[i]))) : [];
+    widths = busy.length > 0 && parts.every((w) => w >= MIN_COLUMN) ? columns.map((_, i) => (busy.includes(i) ? parts[busy.indexOf(i)] : need[i])) : even;
+    if (widths.every((w, i) => w >= need[i]) || short) return { widths, short };
+  }
+  return { widths, short: true };
 }
 
 /** One cell of `size` columns: a marker (">" on the selected card's ID), the text, a space before the next separator. */
@@ -115,13 +157,13 @@ export function renderFrame(board: Board, size: Size, selection: Selection, opti
   const color = options.color ?? false;
   const sel = normalize(board, selection);
   const columns = boardColumns(board, sel.view);
-  const widths = columnWidths(size.columns, columns.length);
+  const { widths, short } = layout(columns, size.columns);
   if (Math.min(...widths) < MIN_COLUMN) return [cutEnd(TOO_NARROW, size.columns)].slice(0, size.rows);
 
   const head = header(board, sel.view, size.columns);
   const lines = [
     color ? sgr(head, "bold") : head,
-    columns.map((c, i) => renderCell({ text: label(c, widths[i] - 2), kind: "title", selected: false }, widths[i], color, "head")).join(SEP),
+    columns.map((c, i) => renderCell({ text: label(heading(c, short), widths[i] - 2), kind: "title", selected: false }, widths[i], color, "head")).join(SEP),
     widths.map((w) => "─".repeat(w)).join("┼"),
   ];
   const height = size.rows - lines.length;

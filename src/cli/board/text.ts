@@ -80,3 +80,12 @@ export function wrap(s: string, max: number): string[] {
   if (line !== "") lines.push(line);
   return lines;
 }
+
+/** `s` split after the most characters that fit `max` columns. */
+export function splitAt(s: string, max: number): [string, string] {
+  let w = 0;
+  let i = 0;
+  const chars = [...s];
+  while (i < chars.length && w + charWidth(chars[i]) <= max) w += charWidth(chars[i++]);
+  return [chars.slice(0, i).join(""), chars.slice(i).join("")];
+}
