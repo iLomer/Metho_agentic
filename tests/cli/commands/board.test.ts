@@ -120,6 +120,46 @@ describe("board frame", () => {
     expect(column(frame, "Ready")).not.toContain("R1 G✗");
   });
 
+  it("shows no waiting line when all blockers are done", async () => {
+    await write("slice-010", "done");
+    await write("slice-002", "todo", "**Blocked by:** slice-010\n");
+    const frame = await frameOf();
+    expect(column(frame, "Ready").map((c) => c.replace(/^>/, ""))).toEqual(["slice-002", "Title of slice-002"]);
+  });
+
+  it("shows waiting on with only the blockers that are not done", async () => {
+    await write("slice-010", "done");
+    await write("slice-004", "in-progress");
+    await write("slice-005", "testing");
+    await write("slice-002", "todo", "**Blocked by:** slice-010, slice-004, slice-005\n");
+    const frame = await frameOf({ columns: 220, rows: 40 });
+    expect(column(frame, "Ready").map((c) => c.replace(/^>/, ""))).toEqual(["slice-002", "Title of slice-002", "waiting on slice-004, slice-005"]);
+  });
+
+  it("lists slices that can start before waiting ones in Ready", async () => {
+    await write("slice-004", "in-progress");
+    await write("slice-002", "todo", "**Blocked by:** slice-004\n");
+    await write("slice-003", "todo");
+    await write("slice-005", "todo");
+    const frame = await frameOf();
+    expect(ids(column(frame, "Ready"))).toEqual(["slice-003", "slice-005", "slice-002"]);
+  });
+
+  it("cuts the waiting line to fit at 60 columns", async () => {
+    await write("slice-004", "in-progress");
+    await write("slice-002", "todo", "**Blocked by:** slice-004, Lom_Slice-0100, Lom_Slice-0101, Lom_Slice-0102\n");
+    await write("slice-004", "in-progress");
+    await write("Lom_Slice-0100", "in-progress");
+    await write("Lom_Slice-0101", "in-progress");
+    await write("Lom_Slice-0102", "in-progress");
+    const frame = await frameOf({ columns: 60, rows: 40 });
+    const cell = column(frame, "Ready").find((c) => c.startsWith("waiting"));
+    expect(cell).toBeDefined();
+    expect(cell).toMatch(/…$/);
+    for (const line of frame) expect(line.length).toBeLessThanOrEqual(60);
+    expect(frame.filter((l) => l.includes("│")).every((l) => l.split("│").length === 5)).toBe(true);
+  });
+
   it("wraps a long Blocker over a few lines in a narrow column", async () => {
     await write("slice-006", "blocked", "**Blocker:** should the export keep the old column order or sort by date as the new spec says\n");
     const frame = await frameOf({ columns: 100, rows: 40 });

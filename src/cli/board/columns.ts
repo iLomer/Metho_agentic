@@ -15,6 +15,8 @@ export interface Column {
   /** Every slice in the column, also those not shown (Done shows the newest few). */
   count: number;
   cards: Slice[];
+  /** Per slice ID, the blockers that are not done (only for Ready cards that wait). */
+  waiting?: Map<string, string[]>;
 }
 
 export const DONE_SHOWN = 10;
@@ -37,12 +39,27 @@ function newestFirst(done: Slice[]): Slice[] {
 
 const column = (title: string, cards: Slice[]): Column => ({ title, count: cards.length, cards });
 
+/** Ready: slices that can start first, then the ones waiting on blockers that are not done; each group in ID order. */
+function readyColumn(open: Slice[], done: Slice[]): Column {
+  const doneIds = new Set(done.map((s) => s.id));
+  const waiting = new Map<string, string[]>();
+  const byId = (a: Slice, b: Slice): number => a.id.localeCompare(b.id, undefined, { numeric: true });
+  const todo = open.filter((s) => s.status === "todo").sort(byId);
+  for (const s of todo) {
+    const pending = s.blockedBy.filter((id) => !doneIds.has(id));
+    if (pending.length > 0) waiting.set(s.id, pending);
+  }
+  const cards = [...todo.filter((s) => !waiting.has(s.id)), ...todo.filter((s) => waiting.has(s.id))];
+  return { ...column("Ready", cards), waiting };
+}
+
 export function boardColumns(board: Board, view: View): Column[] {
   const { open, done } = board.slices;
   if (view === "backlog") return [column("Backlog", open.filter((s) => s.status === "backlog"))];
   const sorted = newestFirst(done);
   return [
-    ...OPEN_COLUMNS.map(([title, status]) => column(title, open.filter((s) => s.status === status))),
+    readyColumn(open, done),
+    ...OPEN_COLUMNS.slice(1).map(([title, status]) => column(title, open.filter((s) => s.status === status))),
     { title: "Done", count: sorted.length, cards: sorted.slice(0, DONE_SHOWN) },
   ];
 }

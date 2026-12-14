@@ -34,12 +34,13 @@ function blockerLines(blocker: string | undefined, size: number): string[] {
 }
 
 /** A card's lines, each at most `size` columns wide: ID (its end kept), title, epic, one chip row per round, and a blocked slice's Blocker. */
-export function cardLines(slice: Slice, size: number): CardLine[] {
+export function cardLines(slice: Slice, size: number, waitingOn: string[] = []): CardLine[] {
   const lines: CardLine[] = [
     { text: cutStart(clean(slice.id), size), kind: "id" },
     { text: cutEnd(clean(slice.title), size), kind: "title" },
   ];
   if (slice.epic) lines.push({ text: cutEnd(clean(slice.epic), size), kind: "epic" });
+  if (waitingOn.length > 0) lines.push({ text: cutEnd(clean(`waiting on ${waitingOn.join(", ")}`), size), kind: "epic" });
   for (const entry of slice.history) lines.push({ text: cutEnd(chipRow(entry), size), kind: "chips" });
   if (slice.status === "blocked") {
     for (const text of blockerLines(slice.blocker, size)) lines.push({ text, kind: "blocker" });

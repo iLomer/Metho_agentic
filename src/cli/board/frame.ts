@@ -106,7 +106,7 @@ function windowed(cards: Cell[][], selected: number, height: number): Cell[] {
 }
 
 function columnBody(column: Column, size: number, selected: number, height: number): Cell[] {
-  const cards = column.cards.map((slice, i) => cardLines(slice, size - 2).map((l) => ({ ...l, selected: i === selected })));
+  const cards = column.cards.map((slice, i) => cardLines(slice, size - 2, column.waiting?.get(slice.id)).map((l) => ({ ...l, selected: i === selected })));
   return windowed(cards, selected, height);
 }
 
