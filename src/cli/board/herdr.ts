@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { gitCommonDir } from "../git.js";
 import { boardColumns, type Board } from "./columns.js";
@@ -15,6 +16,8 @@ const SOURCE = "meto";
 const TOKEN = "meto";
 /** A Herdr call that takes longer than this has failed. */
 const HERDR_TIMEOUT_MS = 10_000;
+/** This meto's version, for the command printed outside Herdr. */
+const { version: VERSION } = createRequire(import.meta.url)("../../../package.json") as { version: string };
 
 /** True when the process runs inside a Herdr pane. */
 export const inHerdr = (env: NodeJS.ProcessEnv): boolean => env.HERDR_ENV === "1";
@@ -111,7 +114,8 @@ async function splitPane(root: string, env: NodeJS.ProcessEnv): Promise<string> 
 /** `meto board --open`: prints the command outside Herdr; inside, opens (or reuses) a board pane to the right. */
 export async function openBoard(root: string, env: NodeJS.ProcessEnv, write: (text: string) => void): Promise<number> {
   if (!inHerdr(env)) {
-    write("Run this in another terminal: meto board\n");
+    // `meto` is on PATH only in Claude Code's shell; npx runs this same version in any terminal.
+    write(`Not inside Herdr, so no pane was opened. In another terminal, in ${root}, run:\n  npx meto-cli@${VERSION} board\n`);
     return 0;
   }
   const file = await paneFile(root);

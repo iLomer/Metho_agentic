@@ -138,11 +138,16 @@ describe("board in Herdr", () => {
   });
   afterEach(() => (vi.unstubAllEnvs(), vi.restoreAllMocks()));
 
-  it("prints the command outside Herdr and calls no herdr command", async () => {
+  it("outside Herdr says no pane opened and prints a command any terminal can run, with the folder, calling no herdr command", async () => {
     vi.stubEnv("HERDR_ENV", "");
+    const { version } = JSON.parse(await readFile(new URL("../../../package.json", import.meta.url), "utf8")) as { version: string };
     const { code, out } = await open();
     expect(code).toBe(0);
-    expect(out).toContain("meto board");
+    expect(out).toContain("Not inside Herdr");
+    expect(out).toContain(root);
+    expect(out).toContain(`npx meto-cli@${version} board`);
+    // `meto` is on PATH only in Claude Code's shell, so a bare `meto board` fails in another terminal.
+    expect(out).not.toMatch(/(^|[^-])meto board/m);
     expect(await calls()).toEqual([]);
   });
 
