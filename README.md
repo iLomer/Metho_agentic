@@ -25,7 +25,7 @@ claude plugin install meto@meto --scope project
 Then set meto up in the project, once:
 
 ```bash
-npx meto-cli@2.1.0 init
+npx meto-cli@2.1.1 init
 ```
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
@@ -112,7 +112,7 @@ The handoff is `ai/handoff/current.md`. The main session overwrites it before a 
 
 ## CLI reference
 
-Run any command with `npx meto-cli@2.1.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
+Run any command with `npx meto-cli@2.1.1 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
 
 | Command | What it does |
 |---|---|
@@ -122,7 +122,7 @@ Run any command with `npx meto-cli@2.1.0 <command>`. Inside Claude Code the plug
 | `meto-cli migrate [--check] [--yes]` | Moves a meto 0.x project to 2.0. `--check` only lists the changes. `--yes` applies them without asking. |
 | `meto-cli gate <slice> [--timeout S]` | Runs the Gate commands from `ai/workflows/definition-of-done.md` on the slice's last commit and writes the round's gate file in `ai/rubric/`. `--timeout` is in seconds. |
 | `meto-cli move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]` | Moves a slice to a status and commits its file. It keeps the History, the 3-round limit and the `done/` folder. `in-progress` back to `todo` needs `--reason`. |
-| `meto-cli board` | A live board of the slices in the terminal: each card is a rounded box with the slice's number, title, where it is, and one row of gate and review badges per round (green pass, red fail, yellow conditional pass, grey not run yet). Arrows move and `enter` opens a card: a sidebar lists the slice file, its spec and each round's gate and score files with their verdicts (`↑`/`↓` choose one), and the chosen file is drawn readable, a gate or score file with its verdict and Summary first. PgUp/PgDn, `j`/`k` and Home/End scroll it, Esc goes back to the board. `o` opens the selected card's slice file, or in an open card the chosen file, in `$VISUAL`, `$EDITOR` or the system's default app, `b` shows the backlog, `q` quits. It uses 24-bit colour when `COLORTERM` is `truecolor` or `24bit`, and the basic 16 colours otherwise. Inside Herdr `meto-cli board --open` opens it in its own pane, which closes when you quit. To see the session's count in Herdr, add `$meto` to `[ui.sidebar.agents] rows` in Herdr's `config.toml`. |
+| `meto-cli board` | A live board of the slices in the terminal: each card is a rounded box with the slice's number, title, where it is, and one row of gate and review badges per round (green pass, red fail, yellow conditional pass, grey not run yet). Arrows move and `enter` opens a card: a sidebar lists the slice file, its spec and each round's gate and score files with their verdicts (`↑`/`↓` choose one), and the chosen file is drawn readable, a gate or score file with its verdict and Summary first. PgUp/PgDn, `j`/`k` and Home/End scroll it, Esc goes back to the board. `o` opens the selected card's slice file, or in an open card the chosen file, in `$VISUAL`, `$EDITOR` or the system's default app, `b` shows the backlog, `q` quits. It uses 24-bit colour when `COLORTERM` is `truecolor` or `24bit`, and the basic 16 colours otherwise. Inside Herdr `meto-cli board --open` opens it in its own pane, which closes when you quit; anywhere else it opens nothing and prints the folder and the `npx` command that starts the board in another terminal. To see the session's count in Herdr, add `$meto` to `[ui.sidebar.agents] rows` in Herdr's `config.toml`. |
 | `meto-cli --help`, `--version` | Shows help, or the installed version. |
 
 ## Upgrading from 0.x
@@ -132,13 +132,13 @@ Run `migrate` before or after the plugin install commands; the order does not ma
 First look at what would change. This writes nothing:
 
 ```bash
-npx meto-cli@2.1.0 migrate --check
+npx meto-cli@2.1.1 migrate --check
 ```
 
 Then run it. It lists the changes again and asks before it applies them:
 
 ```bash
-npx meto-cli@2.1.0 migrate
+npx meto-cli@2.1.1 migrate
 ```
 
 What happens:
