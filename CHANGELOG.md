@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.1.1] - 2026-12-15
+
+### Fixed
+
+- `meto board --open` outside Herdr said to run `meto board`, which only works inside Claude Code. It now says no pane was opened and prints `npx meto-cli@<version> board` and the project folder, which work in any terminal.
+
 ## [2.1.0] - 2026-12-14
 
 ### Added
