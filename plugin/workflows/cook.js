@@ -5,7 +5,7 @@ export const meta = {
 }
 
 // /meto:cook reads `meto status --json` each round and launches the plugin's agents from it.
-// It makes no commits and edits no files: the agents commit their own work and status edits.
+// It makes no commits and edits no files: the agents commit their own work, and `meto move` commits status changes.
 // Every agent it launches returns before the round ends; none waits for another.
 
 const STRINGS = { type: 'array', items: { type: 'string' } }
@@ -269,9 +269,14 @@ function asObject(reply) {
 
 /** `{ status }` on success, `{ error }` (never empty) when the status cannot be read. */
 async function readStatus(phase) {
+  const openBoard =
+    phase === 'Round 1'
+      ? ' First, run `meto board --open` once in the project root; if it fails or prints nothing useful, ignore it and go on.'
+      : ''
   const failed = (text) => ({ error: text && String(text).trim() !== '' ? String(text) : 'unknown error' })
   const prompt =
     'Use the Bash tool (or the PowerShell tool if there is no Bash tool) to run exactly `meto status --json` in the project root, with nothing added. ' +
+    (openBoard ? openBoard.trim() + ' Its output is not part of your reply. ' : '') +
     'Return its JSON output unchanged as your reply. Copy it exactly, every field and every character, including the digest field. ' +
     'If the command fails or prints no JSON, return {"error": "<the command and its error output>"}.'
 
@@ -400,7 +405,7 @@ for (let round = 1; round <= settings.maxRounds; round++) {
   if (round === 1) {
     result.interrupted = list(s.inProgress).map((p) => p.id)
     for (const p of list(s.inProgress)) {
-      log(`${p.id} was in progress when cook started (${p.agent || 'no Agent line'}); it is not built. If no agent is working it, set its Status: todo.`)
+      log(`${p.id} was in progress when cook started (${p.agent || 'no Agent line'}); it is not built. If no agent is working it, run meto move ${p.id} todo --reason "interrupted".`)
     }
   }
   for (const p of list(s.problems)) problem(p)

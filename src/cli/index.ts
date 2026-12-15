@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 
 import { readFile } from "node:fs/promises";
+import { runBoard } from "./commands/board.js";
 import { runInit } from "./commands/init.js";
+import { runGate } from "./commands/gate.js";
 import { runMigrate } from "./commands/migrate.js";
+import { runMove } from "./commands/move.js";
 import { runSlice } from "./commands/slice.js";
 import { runStatus } from "./commands/status.js";
 import {
@@ -16,7 +19,7 @@ import {
 // dist/cli/index.js -> package root is ../../
 const PACKAGE_JSON = new URL("../../package.json", import.meta.url);
 
-const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate"];
+const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate", "move", "board"];
 
 const HELP = `Usage: meto-cli <command> [options]
 
@@ -27,6 +30,10 @@ Commands:
   slice [count] [--prefix P]   Reserve the next slice IDs
   migrate [--check] [--yes, -y]
                                Move a meto 0.x project to 2.0
+  gate <slice> [--timeout S]   Run the Gate commands on the slice's last commit
+  move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]
+                               Move a slice and commit its file
+  board                        Live board of the slices (arrows move, enter opens a card, b backlog, q quits)
 
 Options:
   --help, -h      Show this help
@@ -61,7 +68,7 @@ async function main(argv: string[]): Promise<number> {
   // init checks its own target dir, which may differ from cwd.
   if (command !== "init" && command !== "migrate" && (await isLegacyProject(root))) {
     if (LEGACY_COMMANDS.includes(command)) return runLegacy(argv);
-    if (command === "slice") {
+    if (command === "slice" || command === "board") {
       process.stderr.write(MIGRATE_HINT + "\n");
       return 1;
     }
@@ -76,6 +83,12 @@ async function main(argv: string[]): Promise<number> {
       return runSlice(args, root);
     case "migrate":
       return runMigrate(args, root);
+    case "gate":
+      return runGate(args, root);
+    case "move":
+      return runMove(args, root);
+    case "board":
+      return runBoard(args, root);
   }
 
   if (Object.hasOwn(REMOVED_COMMANDS, command)) {

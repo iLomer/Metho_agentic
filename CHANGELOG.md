@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-14
+
+### Added
+
+- `meto gate <slice>`: runs the Gate commands from the Definition of Done on the slice's last commit and writes `ai/rubric/<ID>-gate-<round>.md`. An existing project adds its `## Gate` section once; the command prints it when missing.
+- `meto move <slice> <status>`: the only way agents change a slice's status. It commits the slice file, writes the History and moves finished slices to `ai/slices/done/`. `in-progress` back to `todo` takes `--reason`.
+- A round limit: a slice gets 3 rounds, then `move` sends it to `blocked`. Round numbers never restart, so gate and score files (`<ID>-score-<round>.md`) keep their names.
+- `meto board`: a live terminal board of the slices with columns, scrolling card details and a backlog toggle. Inside Herdr it opens in its own pane and labels the session. Quitting a board that `--open` started closes its pane and clears the label; the label shows once `$meto` is in Herdr's `[ui.sidebar.agents] rows`. The card view's key hint lists the scroll keys. Cards are rounded boxes with a status line and one row of gate and review badges per round (read from History, the round files and the 2.0 score file names); done cards are faded and the selected card has a violet border. It uses 24-bit colour when `COLORTERM` says so, the basic 16 colours otherwise, and `o` on the board opens the selected card's slice file. An opened card lists its files in a sidebar grouped by round with their verdicts (2.0 score files too), opens a gate or score file on a verdict badge and its Summary in a box, shows a slice file's What to build in a box (and its Blocker in a red Needs you box), its header as a key list with the real state, draws markdown without its marks, and shows a scrollbar on long files.
+- `status` reports slices whose status and History disagree.
+
+### Changed
+
+- The tester, developer, epic agents, cook guide, `/meto:pr` and `/meto:retro` use `gate` and `move` and read the per-round files.
+- Source and test files over 300 lines were split.
+
 ## [2.0.2] - 2026-12-10
 
 ### Changed

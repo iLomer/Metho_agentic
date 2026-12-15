@@ -4,7 +4,7 @@ description: Look back at a session, a spec's slices or an epic and propose impr
 disable-model-invocation: true
 ---
 
-<!-- Vendored from mattpocock/skills (MIT) skills/engineering/retro at 1fffdf0c54d934d4cde43044cdf7477ec5284dfd, taken 2026-12-10. Adapted: reviewer agent becomes the tester agent, `AGENTS.md` becomes `CLAUDE.md`, `CODING_STANDARDS.md` becomes `ai/workflows/code-standards.md`; the Skill call for `writing-for-agents` becomes reading a file; a Glossary category is added; scope is a session, a spec's slices or an epic; inputs are `FAILED VALIDATION` notes, score files and the session's mistakes; proposals target meto's supporting files (glossary, code standards, tester calibration, CLAUDE.md, agent memory, rules) in order of severity; writes only what the user approves; `writing-for-agents` is vendored as WRITING-FOR-AGENTS.md next to this file; the skill ends by overwriting `ai/handoff/current.md` -->
+<!-- Vendored from mattpocock/skills (MIT) skills/engineering/retro at 1fffdf0c54d934d4cde43044cdf7477ec5284dfd, taken 2026-12-10. Adapted: reviewer agent becomes the tester agent, `AGENTS.md` becomes `CLAUDE.md`, `CODING_STANDARDS.md` becomes `ai/workflows/code-standards.md`; the Skill call for `writing-for-agents` becomes reading a file; a Glossary category is added; scope is a session, a spec's slices or an epic; inputs are each slice's `## History` and its per-round gate and score files (older slices: `FAILED VALIDATION` notes and `<ID>-score.md`) and the session's mistakes; proposals target meto's supporting files (glossary, code standards, tester calibration, CLAUDE.md, agent memory, rules) in order of severity; writes only what the user approves; `writing-for-agents` is vendored as WRITING-FOR-AGENTS.md next to this file; the skill ends by overwriting `ai/handoff/current.md` -->
 
 The user has asked for a **retrospective**. You are suggesting improvements to the coding agent's **environment** to improve future runs.
 
@@ -15,7 +15,7 @@ The user has asked for a **retrospective**. You are suggesting improvements to t
 2. Read the primary sources for the scope the user names:
 
    - **A session**: the current one by default. For an earlier one, search the session logs on this machine.
-   - **A spec's slices**: the spec in `ai/specs/`, every slice in `ai/slices/` and `ai/slices/done/` whose `**Spec:**` line names this spec (grep for the spec path), their `FAILED VALIDATION` notes (the count of them is the rounds the slice took), and each `ai/rubric/<ID>-score.md`.
+   - **A spec's slices**: the spec in `ai/specs/`, every slice in `ai/slices/` and `ai/slices/done/` whose `**Spec:**` line names this spec (grep for the spec path), their `## History` (its rounds are the rounds the slice took; a slice with no `## History` keeps its `FAILED VALIDATION` notes, and the count of them is the rounds), and each `ai/rubric/<ID>-gate-<round>.md` and `ai/rubric/<ID>-score-<round>.md` (slices finished before 2.1.0 have `ai/rubric/<ID>-score.md`).
    - **An epic**: the same, for every slice carrying that `Epic:` line, plus the epic's agent memory in `.claude/agent-memory/meto-epic-<ID>/`.
 
    Add the session's own mistakes: what you got wrong, what the user corrected, where work was redone.

@@ -10,7 +10,7 @@ metadata:
     url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
 ---
 
-<!-- Vendored from mattpocock/skills (MIT) skills/engineering/pr at 1fffdf0c54d934d4cde43044cdf7477ec5284dfd, taken 2026-12-10. Adapted: user-invoked only, description rewritten; opens the PR with `gh pr create` after the user approves title and body; evidence is taken from the slices' `Verified:` output, `FAILED VALIDATION` notes and `ai/rubric/<ID>-score.md`, with a tester score line; glossary at `ai/context/glossary.md`; a References section closes the body with the spec and slice IDs; the skill ends by overwriting `ai/handoff/current.md`. Credits kept: Matt Pocock's pr, and Dex Horthy (HumanLayer), whose show-me skill the Summary section's menu of visuals comes from (see CREDITS.md) -->
+<!-- Vendored from mattpocock/skills (MIT) skills/engineering/pr at 1fffdf0c54d934d4cde43044cdf7477ec5284dfd, taken 2026-12-10. Adapted: user-invoked only, description rewritten; opens the PR with `gh pr create` after the user approves title and body; evidence is taken from the slices' `Verified:` output, `## History` and the per-round gate and score files (`ai/rubric/<ID>-gate-<round>.md`, `ai/rubric/<ID>-score-<round>.md`), with the older `FAILED VALIDATION` notes and `ai/rubric/<ID>-score.md` still read for slices finished before 2.1.0, and a tester score line; glossary at `ai/context/glossary.md`; a References section closes the body with the spec and slice IDs; the skill ends by overwriting `ai/handoff/current.md`. Credits kept: Matt Pocock's pr, and Dex Horthy (HumanLayer), whose show-me skill the Summary section's menu of visuals comes from (see CREDITS.md) -->
 
 Open a pull request for the work the user names: a spec's slices (`/meto:pr ai/specs/<file>.md`), or the current branch when no spec is given. Read the diff against the base branch, and for a spec read the spec and every slice in `ai/slices/` and `ai/slices/done/` whose `**Spec:**` line names this spec (grep for the spec path).
 
@@ -27,7 +27,7 @@ Use this template for writing the PR body:
 
 - **Before:** <screenshot/output/failing test run>
   **After:** <screenshot/output/passing test run>
-- Tester score: <n> (`ai/rubric/<ID>-score.md`)
+- Tester score: <n> (`ai/rubric/<ID>-score-<round>.md`)
 
 ## Merge Danger
 
@@ -171,7 +171,7 @@ You may use one of these, you may use several, it is unlikely you will use all o
 
 Concrete evidence that the change works. Show a before and after.
 
-"Before" comes from a slice's `FAILED VALIDATION` note or from the failing test run. Take the evidence from what the loop already produced: the `Verified:` output the developer pasted into each slice, and what the tester wrote, the slice's `Validated:` line and its score file `ai/rubric/<ID>-score.md`. Quote the command and its result, and name the slice it came from. A slice with no `Verified:` output has no evidence yet: say so in the body and tell the user, rather than inventing it.
+"Before" comes from a slice's `## History` (a slice finished before 2.1.0 has a `FAILED VALIDATION` note instead) or from the failing test run. Take the evidence from what the loop already produced: the `Verified:` output the developer pasted into each slice, and what the tester wrote, the slice's `Validated:` line and its gate and score files `ai/rubric/<ID>-gate-<round>.md` and `ai/rubric/<ID>-score-<round>.md` (a slice finished before 2.1.0 has `ai/rubric/<ID>-score.md`). Quote the command and its result, and name the slice it came from. A slice with no `Verified:` output has no evidence yet: say so in the body and tell the user, rather than inventing it.
 
 Screenshots are S-tier - when the environment is set up for it and the change is visual.
 

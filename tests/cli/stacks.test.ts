@@ -98,3 +98,53 @@ describe("getDefinitionOfDone", () => {
     expect(result).toContain("Responsive across screen sizes");
   });
 });
+
+function section(text: string, heading: string): string[] | undefined {
+  const lines = text.split(/\r?\n/);
+  const start = lines.indexOf(heading);
+  if (start === -1) return undefined;
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((l) => l.startsWith("## "));
+  const body = end === -1 ? rest : rest.slice(0, end);
+  return body.filter((l) => l.trim() !== "");
+}
+
+const PRESETS = [
+  "nextjs-supabase",
+  "react-native",
+  "nodejs-cli",
+  "python-fastapi",
+  "go",
+  "vite-react",
+  "flutter",
+] as const;
+
+describe("Gate section", () => {
+  it.each(PRESETS)("%s has Gate commands and no prose", (stack) => {
+    const gate = section(getDefinitionOfDone(stack), "## Gate");
+    expect(gate).toBeDefined();
+    expect(gate!.length).toBeGreaterThan(0);
+    for (const line of gate!) {
+      expect(line).not.toMatch(/^[-*>#]/);
+      expect(line).not.toMatch(/(:|\w\.)$/);
+    }
+  });
+
+  it("nodejs-cli gate runs tsc, build and test in order", () => {
+    expect(section(getDefinitionOfDone("nodejs-cli"), "## Gate")).toEqual([
+      "npx tsc --noEmit",
+      "npm run build",
+      "npm test",
+    ]);
+  });
+
+  it("custom stack has no Gate section", () => {
+    expect(getDefinitionOfDone("custom")).not.toContain("## Gate");
+    expect(getDefinitionOfDone("custom", "Rust")).not.toContain("## Gate");
+  });
+
+  it.each(PRESETS)("%s lists protected paths including the definition of done", (stack) => {
+    const paths = section(getDefinitionOfDone(stack), "## Protected paths");
+    expect(paths).toContain("ai/workflows/definition-of-done.md");
+  });
+});

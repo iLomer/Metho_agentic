@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -143,7 +143,7 @@ describe("meto-cli binary", () => {
   it("--version prints the package version", { timeout: TEST_TIMEOUT }, () => {
     const run = meto(["--version"], dir);
     expect(run.code).toBe(0);
-    expect(run.stdout.trim()).toBe("2.0.2");
+    expect(run.stdout.trim()).toBe("2.1.0");
   });
 
   it("--help lists the three commands", { timeout: TEST_TIMEOUT }, () => {
@@ -198,7 +198,59 @@ describe("meto-cli binary", () => {
     }
   });
 
-  it("--help lists migrate", { timeout: TEST_TIMEOUT }, () => {
+  it("gate runs the Gate commands and writes the gate file", { timeout: TEST_TIMEOUT }, async () => {
+    const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
+    expect(init.code).toBe(0);
+    await writeFile(
+      join(dir, "ai/workflows/definition-of-done.md"),
+      '## Gate\nnode -e "process.exit(0)"\n\n## Protected paths\nai/workflows/definition-of-done.md\n',
+    );
+    await writeFile(join(dir, "ai/slices/slice-001.md"), "# slice-001 — First\n**Status:** testing\n\nCommits: abc1234\n");
+    spawnSync("git", ["add", "-A"], { cwd: dir });
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init"], { cwd: dir });
+    const run = meto(["gate", "slice-001"], dir);
+    expect(run.stderr).toBe("");
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain("GATE: PASS");
+    expect(existsSync(join(dir, "ai/rubric/slice-001-gate-1.md"))).toBe(true);
+    expect(meto(["--help"], dir).stdout).toContain("gate <slice>");
+  });
+
+  it("move takes a slice from todo to in-progress", { timeout: TEST_TIMEOUT }, async () => {
+    const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
+    expect(init.code).toBe(0);
+    spawnSync("git", ["config", "user.name", "t"], { cwd: dir });
+    spawnSync("git", ["config", "user.email", "t@t"], { cwd: dir });
+    await writeFile(join(dir, "ai/slices/slice-001.md"), "# slice-001 — First\n**Status:** todo\n\n## Body\n");
+    const run = meto(["move", "slice-001", "in-progress", "--agent", "meto:developer"], dir);
+    expect(run.stderr).toBe("");
+    expect(run.code).toBe(0);
+    const text = readFileSync(join(dir, "ai/slices/slice-001.md"), "utf8");
+    expect(text).toContain("**Status:** in-progress");
+    expect(text).toContain("**Agent:** meto:developer");
+    expect(meto(["--help"], dir).stdout).toContain("move <slice>");
+  });
+
+  it("board, not on a TTY, prints one frame and exits 0", { timeout: TEST_TIMEOUT }, async () => {
+    const init = meto(["init", "--name", "demo", "--stack", "nodejs-cli", "--yes"], dir);
+    expect(init.code).toBe(0);
+    await writeFile(join(dir, "ai/slices/slice-001.md"), "# slice-001 — First\n**Status:** todo\n");
+    await writeFile(join(dir, "ai/slices/slice-002.md"), "# slice-002 — Second\n**Status:** backlog\n");
+    const run = meto(["board"], dir);
+    expect(run.stderr).toBe("");
+    expect(run.code).toBe(0);
+    const lines = run.stdout.split(/\r?\n/);
+    expect(lines[0]).toMatch(/^ {2}meto {2}\S+.*1 ready .*1 backlog$/);
+    expect(lines.filter((l) => /^ ─+ {2}─/.test(l))).toHaveLength(1);
+    expect(lines.find((l) => l.includes("Ready"))).toMatch(/Ready todo +1/);
+    expect(run.stdout).toContain("│  ● 001");
+    expect(run.stdout).toContain("ready to build");
+    expect(run.stdout).not.toContain("\u001b");
+    expect(meto(["--help"], dir).stdout).toContain("board");
+    expect(meto(["board", "--bogus"], dir).code).toBe(1);
+  });
+
+  it("--help lists migrate",{ timeout: TEST_TIMEOUT }, () => {
     expect(meto(["--help"], dir).stdout).toMatch(/migrate \[--check\] \[--yes, -y\]\s+Move a meto 0.x project to 2.0/);
   });
 });

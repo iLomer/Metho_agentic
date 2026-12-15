@@ -13,7 +13,29 @@ describe("README", () => {
     for (const c of INSTALL_COMMANDS) expect(readme).toContain(c);
   });
   it("README names every CLI command", () => {
-    for (const c of ["init", "status", "slice", "migrate"]) expect(readme).toMatch(new RegExp(`meto-cli(@\\S+)? ${c}`));
+    for (const c of ["init", "status", "slice", "migrate", "gate", "move", "board"]) expect(readme).toMatch(new RegExp(`meto-cli(@\\S+)? ${c}`));
+  });
+  it("README describes gate, move, the round limit and the board", () => {
+    for (const t of ["meto-cli gate", "meto-cli move", "3 rounds", "live board"]) expect(readme).toContain(t);
+  });
+  it("README explains the $meto sidebar setting and what o opens", () => {
+    expect(readme).toContain("`$meto`");
+    expect(readme).toContain("[ui.sidebar.agents]");
+    expect(readme).toContain("`$VISUAL`");
+    expect(readme).not.toContain("opens its session");
+  });
+  it("README describes the board's cards, their round badges and its colours", () => {
+    const board = readme.split("\n").find((l) => l.startsWith("| `meto-cli board`")) ?? "";
+    for (const t of ["rounded box", "gate and review badge", "`COLORTERM`", "`truecolor`", "16 colours", "selected card's slice file"]) expect(board).toContain(t);
+  });
+  it("README's board line names the card view's files, its Summary first and its keys", () => {
+    const board = readme.split("\n").find((l) => l.startsWith("| `meto-cli board`")) ?? "";
+    for (const t of ["sidebar", "Summary first", "`↑`/`↓`", "PgUp/PgDn", "`j`/`k`", "Home/End", "Esc"]) expect(board).toContain(t);
+  });
+  it("README does not tell users to set a Status line or a FAILED VALIDATION note by hand", () => {
+    expect(readme).not.toContain("one-word edit");
+    expect(readme).not.toContain("`FAILED VALIDATION` note");
+    expect(readme).not.toContain("`Status: todo`");
   });
   it("README pins npx to the package version", () => {
     for (const m of readme.matchAll(/npx meto-cli@(\S+)/g)) expect(m[1]).toBe(pkg.version);

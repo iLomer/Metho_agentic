@@ -1,3 +1,5 @@
+import type { HistoryEntry, ScoreResult } from "./history.js";
+
 export type SliceStatus = "backlog" | "todo" | "in-progress" | "testing" | "blocked" | "done";
 
 export const OPEN_STATUSES: readonly SliceStatus[] = ["backlog", "todo", "in-progress", "testing", "blocked"];
@@ -16,6 +18,18 @@ export interface Slice {
   agent: string | undefined;
   /** Project-relative path, forward slashes. */
   file: string;
+  /** SHAs from the `Commits:` line, last one last. */
+  commits: string[];
+  /** Rounds and budget markers from `## History`. */
+  history: HistoryEntry[];
+  /** Round number across all budgets, never restarting: files are named by it; 1 when there is no History. */
+  round: number;
+  /** Round within the current budget (the limit counts these); 1 when there is no History. */
+  budgetRound: number;
+  /** Date from the `Validated:` line the move to done writes. */
+  validated: string | undefined;
+  /** The result on that line: a CONDITIONAL PASS shows as notes on the board. */
+  validatedResult: ScoreResult | undefined;
 }
 
 export interface ParsedSlice {

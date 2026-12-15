@@ -1,3 +1,11 @@
+Result: {{RESULT}}
+
+## Summary
+
+<!-- 3 to 5 bullets: what was checked, what passed, what failed or needs a follow-up. -->
+
+- 
+
 # Tester Rubric — Slice {{SLICE_ID}}
 
 **Tester:** {{TESTER_NAME}} | **Date:** {{DATE}}
@@ -16,15 +24,9 @@ Score each dimension 1–3. All dimensions at 2 or higher pass; any 1 fails the 
 
 <!-- One line per dimension scored below 3. Leave empty for a clean pass. -->
 
-## Verification Commands Run
+## Gate file
 
-<!-- Run the commands from ai/workflows/definition-of-done.md in this session and record each exit code. -->
-
-| Command | Exit Code | Notes |
-|---------|-----------|-------|
-| _(test command)_ | | |
-| _(typecheck or build command)_ | | |
-| _(lint command if present)_ | | |
+<!-- Name the round's gate file whose results this score relies on. The tester does not re-run the commands. -->
 
 ## Outcome
 

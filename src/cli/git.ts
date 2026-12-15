@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { resolve } from "node:path";
 
 /**
  * The env git runs with: never prompt for credentials. A BatchMode ssh command
@@ -38,4 +39,22 @@ export function runGit(args: string[], cwd: string, timeoutMs = 20_000, env: Nod
       promiseReject(new Error(`git ${args[0]}: timed out after ${timeoutMs} ms`));
     }, timeoutMs);
   });
+}
+
+/** The checked-out branch's name; "" outside a git repo or on a detached HEAD. */
+export async function currentBranch(root: string): Promise<string> {
+  try {
+    return await runGit(["symbolic-ref", "--short", "-q", "HEAD"], root);
+  } catch {
+    return "";
+  }
+}
+
+/** The repo's common git folder, shared by all its worktrees; undefined outside a git repo. */
+export async function gitCommonDir(root: string): Promise<string | undefined> {
+  try {
+    return resolve(root, await runGit(["rev-parse", "--git-common-dir"], root));
+  } catch {
+    return undefined;
+  }
 }
