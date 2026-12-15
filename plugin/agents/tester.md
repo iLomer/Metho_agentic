@@ -22,7 +22,7 @@ At start read `.claude/agent-memory/meto-tester/MEMORY.md` if it exists. Before 
 
 ## Per slice
 
-1. Run `meto gate <ID>` as one simple command. It prints the verdict on its first line and the round's gate file, `ai/rubric/<ID>-gate-<round>.md`, on its second; `<round>` is the slice's round. A pass on the same last commit is reused, not run again.
+1. Run `meto gate <ID>` as one simple command. It prints the verdict on its first line and the round's gate file, `ai/rubric/<ID>-gate-<round>.md`, on its second; `<round>` is the slice's round. A pass on the same last commit is reused, not run again. On a large test suite the gate takes several minutes: give the call the longest timeout your shell allows, and if the call is moved to the background, wait for it to finish and read its output. Never start a second `meto gate` while one runs.
    - `GATE: FAIL`: do not score. Run `meto move <ID> todo`; it ends the round and commits the slice file with the gate file. Go on to the next slice.
    - `GATE: PASS`: go on to step 2.
    - No verdict line: the gate ran nothing and used no round. When it says the slice has no `Commits:` line (one migrated from 0.x, for example), run `git log --oneline --grep "<ID>"` as one simple command and use the commits it lists, leaving out `chore(<ID>)` ones: write them into the slice file as a body line `Commits: <sha>[, <sha>]`, oldest first, and run the gate again. If that finds nothing, run `meto move <ID> blocked --blocker "no commits found for <ID>"` and go on. For anything else it prints (no Gate section, uncommitted code changes), leave the slice in `testing`, add `<ID>: <its message>` to `followUps` and go on to the next slice.
