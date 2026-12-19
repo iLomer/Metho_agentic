@@ -5,8 +5,6 @@ export interface Package {
   /** Only scripts that are text. */
   scripts: Record<string, string>;
   packageManager?: string;
-  /** Names of all dependencies. */
-  dependencies: string[];
 }
 
 const record = (value: unknown): Record<string, unknown> =>
@@ -30,7 +28,6 @@ export async function readPackage(dir: string): Promise<Package | "missing" | "b
   return {
     scripts: Object.fromEntries(scripts),
     packageManager: typeof pkg.packageManager === "string" ? pkg.packageManager : undefined,
-    dependencies: [pkg.dependencies, pkg.devDependencies, pkg.optionalDependencies].flatMap((d) => Object.keys(record(d))),
   };
 }
 

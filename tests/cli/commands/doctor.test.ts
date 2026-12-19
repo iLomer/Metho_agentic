@@ -161,6 +161,17 @@ describe("meto doctor", () => {
     expect(r.out).toMatch(/npx meto-cli@\S+ init/);
   });
 
+  it("says what it can't tell in a note, which is no problem", async () => {
+    await healthy();
+    await put({ [DOD]: "# DoD\n\n## Gate\n./ci.sh\n" });
+    const r = await doctor();
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("no problems found");
+    expect(r.out).toContain("Note: ");
+    expect(r.out).toContain("`./ci.sh`");
+    expect(r.out).not.toContain("1.");
+  });
+
   it("reports broad permissions, and init's own settings are not broad", async () => {
     await healthy();
     await put({ ".claude/settings.json": buildSettings("nextjs-supabase") });

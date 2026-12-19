@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `meto doctor`: says in plain words what keeps a project's work from being tested, and how to fix it. It reports a missing Gate, a Gate that runs no tests, calls a script that does not exist, cannot fail or passes with zero tests, a missing tester rubric, handoff files no slice names, code committed for slices that still wait to be built, and broad permissions (also the mode that never asks). It writes nothing and exits 1 when it finds a problem. In a 0.x project it says to migrate; it no longer hands over to meto 0.x.
+- `meto doctor`: says in plain words what keeps a project's work from being tested, and how to fix it. It reports a missing Gate, a Gate that runs no tests, calls a script that does not exist, cannot fail or passes with zero tests, a missing tester rubric, handoff files no slice names, code committed for slices that still wait to be built, and broad permissions (also the mode that never asks). When it can't tell whether the Gate runs tests it says so in a note, which is not a problem. It writes nothing and exits 1 when it finds a problem. In a 0.x project it says to migrate; it no longer hands over to meto 0.x.
 - `/meto:slices` takes a handoff file (`ai/HANDOFF-*.md`) and names it on each slice's `Spec` line. With the owner away it sends them the list and goes on; they can answer "stop".
 - `meto move <slice> in-progress` warns when no meto agent is named: the slice is probably built by hand and still needs the tester.
 - README: how to add meto to an existing project that has no tests.

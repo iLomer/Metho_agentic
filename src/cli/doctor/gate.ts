@@ -1,23 +1,15 @@
-import { access } from "node:fs/promises";
-import { join } from "node:path";
 import { gateFix, missingDod, readGate } from "../gate-advice.js";
 import { DOD_PATH } from "../gate-checks.js";
 import { readPackage, type Package } from "../package-scripts.js";
-import { isKnownTool, isTestName, runsTests, scriptCall, splitCommand, together, withoutComment, type ScriptCall, type Verdict } from "./commands.js";
+import { isCheck, isTestName, runsTests, scriptCall, splitCommand, together, withoutComment, type ScriptCall, type Verdict } from "./commands.js";
 import type { Finding } from "./finding.js";
 
 const ALLOWS_NO_TESTS = /--pass-?with-?no-?tests(?!\s*=?\s*false)/i;
 const NPM_PLACEHOLDER = /no test specified/;
-/** The last word is a command that always succeeds. */
-/** `rm -rf dist || true` hides nothing worth knowing. */
-const CLEANS_UP = /^\s*(rm|rimraf|mkdir|del|kill|pkill)\s/;
-const IGNORES_FAILURE = /(\|\||;)\s*(true|:|exit 0|(echo|printf)\b[^&|;]*)\s*\)?$/;
+/** The command ends in one that always succeeds: what stands before it, and what joins them. */
+const ALWAYS_SUCCEEDS = /^(.*?)(\|\||;)\s*(true|:|exit 0|(echo|printf)\b[^&|;]*)\s*\)?$/;
 
-/** Where package scripts are looked up. */
-interface Project {
-  root: string;
-  pkg: Package | "missing" | "broken";
-}
+type PackageFile = Package | "missing" | "broken";
 
 interface Reading {
   /** The command and every script text it leads to. */
@@ -27,40 +19,38 @@ interface Reading {
   needsPackage: boolean;
 }
 
-/** Whether a package manager can start this name without a script: a dependency or an installed tool. */
-async function isTool({ root, pkg }: Project, name: string): Promise<boolean> {
-  if (isKnownTool(name) || (typeof pkg !== "string" && pkg.dependencies.includes(name))) return true;
-  try {
-    await access(join(root, "node_modules/.bin", name));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Follows a command through the package scripts it calls and says whether it runs tests; `seen` stops loops. */
-async function follow(command: string, project: Project, reading: Reading, seen: ReadonlySet<string>): Promise<Verdict> {
+function follow(command: string, pkg: PackageFile, reading: Reading, seen: ReadonlySet<string>): Verdict {
   reading.texts.push(command);
   const verdicts: Verdict[] = [];
   for (const { part, here } of splitCommand(command)) {
     const call = here ? scriptCall(part) : undefined;
-    verdicts.push(call === undefined ? runsTests(part) : await followScript(call, part, project, reading, seen));
+    verdicts.push(call === undefined ? runsTests(part) : followScript(call, part, pkg, reading, seen));
   }
   return together(verdicts);
 }
 
-async function followScript({ name, maybeTool }: ScriptCall, part: string, project: Project, reading: Reading, seen: ReadonlySet<string>): Promise<Verdict> {
+function followScript({ name, certain }: ScriptCall, part: string, pkg: PackageFile, reading: Reading, seen: ReadonlySet<string>): Verdict {
   if (seen.has(name)) return "no";
-  const { pkg } = project;
   if (typeof pkg !== "string" && Object.hasOwn(pkg.scripts, name)) {
-    const verdict = await follow(pkg.scripts[name], project, reading, new Set([...seen, name]));
+    const verdict = follow(pkg.scripts[name], pkg, reading, new Set([...seen, name]));
     // A script named "test" that starts something meto does not know: believe the name.
     return verdict === "unknown" && isTestName(name) ? "yes" : verdict;
   }
-  if (maybeTool && (await isTool(project, name))) return runsTests(part);
+  if (!certain) return runsTests(part);
   if (typeof pkg === "string") reading.needsPackage = true;
   else reading.missing.push(name);
-  return isTestName(name) ? "yes" : "unknown";
+  // It can't run. A missing test script is reported as missing, not as "no tests" too.
+  return isTestName(name) ? "yes" : "no";
+}
+
+/** Whether a check fails without the command failing: `npm test || true`. A clean-up may fail: `rm -rf dist || true`. */
+function hidesFailure(text: string): boolean {
+  const m = ALWAYS_SUCCEEDS.exec(withoutComment(text));
+  if (!m) return false;
+  // `a; b || true` hides only b; after a last `;` nothing before it counts.
+  const hidden = m[2] === "||" ? m[1].slice(m[1].lastIndexOf(";") + 1) : m[1];
+  return splitCommand(hidden).some(({ part }) => isCheck(part));
 }
 
 /** The one thing most wrong with a Gate command, if anything. */
@@ -93,7 +83,7 @@ function checkCommand(command: string, { texts, missing }: Reading): Finding | u
       fix: `remove the "pass with no tests" option from ${ALLOWS_NO_TESTS.test(command) ? `the Gate in ${DOD_PATH}` : "the script in package.json"}.`,
     };
   }
-  if (texts.some((t) => IGNORES_FAILURE.test(withoutComment(t)) && !CLEANS_UP.test(t))) {
+  if (texts.some(hidesFailure)) {
     return {
       problem: `\`${command}\` ignores its own failure.`,
       means: "the gate stays green when this check fails.",
@@ -122,25 +112,36 @@ export async function checkGate(root: string): Promise<Finding[]> {
   if (commands === undefined) return [{ problem: `${DOD_PATH} is missing.`, means, fix: missingDod() }];
   if (commands.length === 0) return [{ problem: `${DOD_PATH} has no Gate section.`, means, fix: await gateFix(root) }];
 
-  const project: Project = { root, pkg: await readPackage(root) };
+  const pkg = await readPackage(root);
   const findings: Finding[] = [];
   const verdicts: Verdict[] = [];
+  const unclear: string[] = [];
   const needPackage: string[] = [];
   for (const command of commands) {
     const reading: Reading = { texts: [], missing: [], needsPackage: false };
-    verdicts.push(await follow(command, project, reading, new Set()));
+    const verdict = follow(command, pkg, reading, new Set());
+    verdicts.push(verdict);
+    if (verdict === "unknown") unclear.push(command);
     if (reading.needsPackage) needPackage.push(command);
     const finding = checkCommand(command, reading);
     if (finding) findings.push(finding);
   }
-  if (typeof project.pkg === "string" && needPackage.length > 0) findings.unshift(packageFinding(project.pkg, needPackage));
+  if (typeof pkg === "string" && needPackage.length > 0) findings.unshift(packageFinding(pkg, needPackage));
   const tests = together(verdicts);
   // npm's placeholder is reported as such already.
-  if (tests !== "yes" && !findings.some((f) => f.problem.includes("placeholder"))) {
+  if (tests === "no" && !findings.some((f) => f.problem.includes("placeholder"))) {
     findings.unshift({
-      problem: tests === "no" ? "The Gate runs no tests." : "The Gate runs no tests that meto can recognise.",
+      problem: "The Gate runs no tests.",
       means: "a slice can pass even when it breaks something that used to work.",
       fix: `add the project's test command to the Gate in ${DOD_PATH}. With no tests yet, make adding a test runner and a first test the first slice.`,
+    });
+  }
+  if (tests === "unknown") {
+    findings.push({
+      note: true,
+      problem: `meto can't tell whether the Gate runs tests. It does not know what this does: ${unclear.map((c) => `\`${c}\``).join(", ")}.`,
+      means: "if none of it runs the tests, a slice can pass even when it breaks something that used to work.",
+      fix: `if the tests are not run there, add the test command to the Gate in ${DOD_PATH}. Otherwise there is nothing to do.`,
     });
   }
   return findings;
