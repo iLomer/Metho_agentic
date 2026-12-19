@@ -183,12 +183,12 @@ describe("loop skills", () => {
   const loop = ["grill", "spec", "slices", "pr", "retro"];
   const read = (d: string) => readFileSync(join(PLUGIN, "skills", d, "SKILL.md"), "utf8");
 
-  it("pr and retro are user-invoked only", () => {
-    for (const d of ["pr", "retro"]) expect(frontmatter(read(d))?.["disable-model-invocation"], d).toBe("true");
+  it("pr is user-invoked only", () => {
+    expect(frontmatter(read("pr"))?.["disable-model-invocation"]).toBe("true");
   });
 
-  it("grill, spec and slices can be started by Claude and say when to use them", () => {
-    for (const d of ["grill", "spec", "slices"]) {
+  it("grill, spec, slices and retro can be started by Claude and say when to use them", () => {
+    for (const d of ["grill", "spec", "slices", "retro"]) {
       const fm = frontmatter(read(d));
       expect(fm?.["disable-model-invocation"], d).toBeUndefined();
       expect(fm?.description, d).toMatch(/Use (when|right after|after)/);

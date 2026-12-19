@@ -36,11 +36,52 @@ describe("slices from a handoff", () => {
     expect(away).toMatch(/without waiting/);
     expect(away).toMatch(/verified/);
     expect(away).toContain('`meto move <ID> blocked --blocker "stopped by the owner"`');
-    expect(away).toMatch(/names no (such )?way/);
+    expect(away).toMatch(/names? no such way/);
   });
 
   it("still sends every slice through the tester", () => {
     expect(section(text, "owner is away")).toMatch(/tester/);
+  });
+});
+
+describe("retro", () => {
+  const text = skill("retro");
+
+  it("says in its description that it runs by itself, once, when a spec or epic is done", () => {
+    const description = /^description:.*$/m.exec(text)?.[0] ?? "";
+    expect(description).toMatch(/last slice/);
+    expect(description).toMatch(/once/);
+  });
+
+  it("is not run again when its file is there", () => {
+    expect(section(text, "Steps")).toMatch(/`ai\/retros\/<name>\.md`[^\n]*(exists|already)[^\n]*stop/i);
+  });
+
+  it("brings at most 3 proposals, each with evidence, what it means and one concept", () => {
+    const proposals = section(text, "What the owner reads");
+    expect(proposals).toMatch(/at most 3/i);
+    for (const part of ["What happened:", "What this means for you:", "One concept:"]) expect(proposals).toContain(part);
+    expect(proposals).toMatch(/yes 1, no 2/);
+    expect(proposals).toMatch(/plain words/);
+  });
+
+  it("keeps the exact edits in the retro file and not in what the owner reads", () => {
+    expect(section(text, "The retro file")).toMatch(/exact edit/);
+    expect(section(text, "What the owner reads")).toMatch(/no (file paths|code)/i);
+  });
+
+  it("applies only what a verified reply from the owner says yes to", () => {
+    const answer = section(text, "The answer");
+    expect(answer).toMatch(/verified/);
+    expect(answer).toMatch(/relay/i);
+    expect(answer).toMatch(/no reply/i);
+    expect(answer).toMatch(/only the numbers/i);
+  });
+
+  it("with the owner away sends and ends; with no way to send, waits in the session", () => {
+    const steps = section(text, "Steps");
+    expect(steps).toMatch(/way to message the owner/);
+    expect(steps).toMatch(/don't wait/i);
   });
 });
 
