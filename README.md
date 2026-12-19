@@ -1,10 +1,10 @@
 # meto
 
-meto is a Claude Code plugin plus a small command-line tool. The plugin holds the method: skills, agents, a build workflow and two hooks. The CLI (`meto-cli`) sets a project up, shows its slices, runs the gate, moves slices and draws a live board, and moves meto 0.x projects to 2.x.
+meto is a Claude Code plugin plus a small command-line tool. The plugin holds the method: skills, agents, a build workflow and two hooks. The CLI (`meto-cli`) sets a project up, shows its slices, runs the gate, checks the setup, moves slices and draws a live board, and moves meto 0.x projects to 2.x.
 
 You plan with `/meto:grill`, `/meto:spec` and `/meto:slices`. You build with `/meto:cook`, which runs a tester on every slice. You ship with `/meto:pr` and learn with `/meto:retro`, which improves the files the agents read next time. Your project keeps only its own state, in `ai/`. meto never upgrades those files.
 
-This is meto 2.1. The commands below name the version, so `npx` runs 2.1 and not an older copy it has cached. Coming from meto 0.x? See [Upgrading from 0.x](#upgrading-from-0x).
+This is meto 2.2. The commands below name the version, so `npx` runs 2.2 and not an older copy it has cached. Coming from meto 0.x? See [Upgrading from 0.x](#upgrading-from-0x).
 
 ## Requirements
 
@@ -25,25 +25,44 @@ claude plugin install meto@meto --scope project
 Then set meto up in the project, once:
 
 ```bash
-npx meto-cli@2.1.1 init
+npx meto-cli@2.2.0 init
 ```
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
 
+The permissions `init` adds are narrow: git commands that only read, add or commit, and the stack's own test, lint, type check and build commands. Nothing it allows can push, delete files or run any package. Agents ask for the rest, or stop and say what they need when nobody can answer. Add an exact command to `.claude/settings.json` when your project needs it. File edits are allowed, because the agents write the code.
+
 Then open Claude Code in the folder and describe the work you want done.
+
+## Adding meto to an existing project
+
+This works for a project with no tests too.
+
+1. Make a branch. If the project has meto 0.x (an `ai/tasks/` folder), run `migrate` first: see [Upgrading from 0.x](#upgrading-from-0x).
+2. Run `npx meto-cli@2.2.0 init`. It adds what is missing and keeps every file you have.
+3. Run `npx meto-cli@2.2.0 doctor`. It lists what still keeps the work from being tested, and how to fix each point.
+4. If it says there is no `## Gate` section, paste the one it prints into `ai/workflows/definition-of-done.md`. Keep the test command in it even when the project has no tests yet. Leave out a command that already fails today, and make fixing it its own slice.
+5. Commit this on its own. A slice that edits the definition of done fails its gate, so the Gate has to be there first.
+6. Install the plugin (above), restart Claude Code, and make this the first slice: "Add a test runner and a first test". Pick a function that only calculates something, and take the expected result from the rule it follows, not from what the code returns today.
 
 ## The loop
 
 - `/meto:grill`: an interview about your plan, in rounds of numbered questions, each with a recommended answer. Terms go to `ai/context/glossary.md` and decisions to `ai/context/decisions.md` as they settle.
 - `/meto:spec`: turns the conversation into a spec in `ai/specs/`. No more questions.
-- `/meto:slices`: breaks a spec, or any plan, into slices. You approve the breakdown before any file is written.
+- `/meto:slices`: breaks a spec, a handoff file, or any plan, into slices. You approve the breakdown before any file is written. See [Handoffs](#handoffs) for the one exception.
 - `/meto:cook`: builds the ready slices test-first, then the tester reviews each one.
 - `/meto:pr`: opens a pull request with a summary, the evidence and the merge risk. It shows you the title and body first and never merges.
-- `/meto:retro`: looks back at a session, a spec's slices or an epic, and proposes changes to the glossary, code standards, tester calibration, `CLAUDE.md`, agent memory or rules. It writes only what you approve.
+- `/meto:retro`: looks back at a spec's slices, an epic or a session, and brings you at most 3 improvements in plain words: what happened, what it means for you, and one concept worth knowing. You answer "yes 1, no 2" and it applies only what you said yes to. The exact edits wait in `ai/retros/`.
 
-You do not have to type these. When you bring work, Claude picks the path and says which in one line, so you can redirect it: a small, clear fix it does at once, test-first; work with open questions starts `meto:grill`, which goes on to `meto:spec` and `meto:slices`; clear work in several pieces goes straight to `meto:slices`. It offers `/meto:cook` rather than starting it, because cook launches agents. `/meto:pr` and `/meto:retro` run only when you ask.
+You do not have to type these. When you bring work, Claude picks the path and says which in one line, so you can redirect it: a small, clear fix it does at once, test-first; work with open questions starts `meto:grill`, which goes on to `meto:spec` and `meto:slices`; clear work in several pieces goes straight to `meto:slices`. It offers `/meto:cook` rather than starting it, because cook launches agents. Claude starts `meto:retro` once per finished spec or epic. `/meto:pr` runs only when you ask.
 
 Each step also works alone. `/meto:slices` can slice a bug list, and `/meto:cook` builds whatever is ready.
+
+## Handoffs
+
+A handoff is work someone else wrote down for this project, in `ai/HANDOFF-<name>.md`. Run `/meto:slices ai/HANDOFF-<name>.md`, so the work becomes slices and the tester checks it. `meto-cli doctor` lists handoffs that no slice names.
+
+When a handoff is being sliced and nobody is in the session, Claude does not wait for your approval. It sends you the list of slices, you can answer "stop", and it goes on. This and the retro's answer by message need a way to reach you: name the command or channel in your `CLAUDE.md`, and say how it marks a message as really yours. Without one, Claude asks in the session and waits. Merging, deploying and publishing always need your yes.
 
 ## Slices
 
@@ -88,7 +107,7 @@ git config meto.slicePrefix <yours>
 
 A slice gets 3 rounds. After a third failure `meto-cli move` sends it to `blocked` for you to decide; a `New budget` entry in its History gives it 3 more.
 
-An existing project adds its `## Gate` section to `ai/workflows/definition-of-done.md` once. If it is missing, `meto-cli gate` prints the section to paste.
+An existing project adds its `## Gate` section to `ai/workflows/definition-of-done.md` once. If it is missing, `init`, `migrate`, `doctor` and `gate` print the section to paste.
 
 Cook skips `blocked` and `backlog` slices. It stops when nothing is left to build or test, or after 6 rounds by default. The agents commit their own work; cook commits nothing. Every agent returns before cook ends, so nothing is left running.
 
@@ -108,11 +127,11 @@ No agent waits for another. Each takes its slices, does the work and returns.
 
 Each agent keeps notes in `.claude/agent-memory/` (`meto-developer/`, `meto-tester/`, `meto-epic-<ID>/`). It reads its folder when it starts, adds what it learned before it returns, and commits that folder.
 
-The handoff is `ai/handoff/current.md`. The main session overwrites it before a session ends, and `/meto:pr` and `/meto:retro` write it too. When a session starts, the plugin prints a short primer and the start of the handoff. Claude Code shows only about 2 KB of that, so about 800 bytes of the handoff fit. Put what matters most first; the session is told to read the file for the rest.
+The handoff is `ai/handoff/current.md`. The main session overwrites it before a session ends, and `/meto:pr` and `/meto:retro` write it too. When a session starts, the plugin prints a short primer and the start of the handoff. Claude Code shows only about 2 KB of that, so about 600 bytes of the handoff fit. Put what matters most first; the session is told to read the file for the rest.
 
 ## CLI reference
 
-Run any command with `npx meto-cli@2.1.1 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
+Run any command with `npx meto-cli@2.2.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
 
 | Command | What it does |
 |---|---|
@@ -123,6 +142,7 @@ Run any command with `npx meto-cli@2.1.1 <command>`. Inside Claude Code the plug
 | `meto-cli gate <slice> [--timeout S]` | Runs the Gate commands from `ai/workflows/definition-of-done.md` on the slice's last commit and writes the round's gate file in `ai/rubric/`. `--timeout` is in seconds. |
 | `meto-cli move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]` | Moves a slice to a status and commits its file. It keeps the History, the 3-round limit and the `done/` folder. `in-progress` back to `todo` needs `--reason`. |
 | `meto-cli board` | A live board of the slices in the terminal: each card is a rounded box with the slice's number, title, where it is, and one row of gate and review badges per round (green pass, red fail, yellow conditional pass, grey not run yet). Arrows move and `enter` opens a card: a sidebar lists the slice file, its spec and each round's gate and score files with their verdicts (`↑`/`↓` choose one), and the chosen file is drawn readable, a gate or score file with its verdict and Summary first. PgUp/PgDn, `j`/`k` and Home/End scroll it, Esc goes back to the board. `o` opens the selected card's slice file, or in an open card the chosen file, in `$VISUAL`, `$EDITOR` or the system's default app, `b` shows the backlog, `q` quits. It uses 24-bit colour when `COLORTERM` is `truecolor` or `24bit`, and the basic 16 colours otherwise. Inside Herdr `meto-cli board --open` opens it in its own pane, which closes when you quit; anywhere else it opens nothing and prints the folder and the `npx` command that starts the board in another terminal. To see the session's count in Herdr, add `$meto` to `[ui.sidebar.agents] rows` in Herdr's `config.toml`. |
+| `meto-cli doctor` | Says in plain words what keeps the project's work from being tested, and how to fix it: no Gate, a Gate that runs no tests or passes without any, a missing tester rubric, handoffs nobody sliced, and permissions that let agents push, delete or run anything. It writes nothing. It exits 1 when it finds a problem. |
 | `meto-cli --help`, `--version` | Shows help, or the installed version. |
 
 ## Upgrading from 0.x
@@ -132,13 +152,13 @@ Run `migrate` before or after the plugin install commands; the order does not ma
 First look at what would change. This writes nothing:
 
 ```bash
-npx meto-cli@2.1.1 migrate --check
+npx meto-cli@2.2.0 migrate --check
 ```
 
 Then run it. It lists the changes again and asks before it applies them:
 
 ```bash
-npx meto-cli@2.1.1 migrate
+npx meto-cli@2.2.0 migrate
 ```
 
 What happens:

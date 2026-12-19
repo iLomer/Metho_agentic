@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.2.0] - 2026-12-19
+
+### Added
+
+- `meto doctor`: says in plain words what keeps a project's work from being tested, and how to fix it. It reports a missing Gate, a Gate that runs no tests, calls a script that does not exist or passes with zero tests, a missing tester rubric, handoff files no slice names, and broad permissions. It writes nothing and exits 1 when it finds a problem. In a 0.x project it says to migrate; it no longer hands over to meto 0.x.
+- `/meto:slices` takes a handoff file (`ai/HANDOFF-*.md`) and names it on each slice's `Spec` line. With the owner away it sends them the list and goes on; they can answer "stop".
+- README: how to add meto to an existing project that has no tests.
+
+### Changed
+
+- `/meto:retro` brings at most 3 proposals in plain words, each with what happened, what it means for the owner and one concept. The exact edits are kept in `ai/retros/`. Claude starts it once per finished spec or epic, and the answer can come by message. Only a reply from the owner applies anything.
+- `init` adds narrow permissions: named git commands and the stack's test, lint, type check and build commands. It no longer allows every git, npm script, `npx`, `node`, `python` or `rm` command. Rules a project already has stay; `meto doctor` lists the broad ones.
+- `init` and `migrate` print the Gate section to paste when the definition of done has none. The suggestion uses the project's package manager (npm, pnpm, yarn or bun) and always has the test command.
+
 ## [2.1.1] - 2026-12-15
 
 ### Fixed
