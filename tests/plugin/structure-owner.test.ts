@@ -87,6 +87,6 @@ describe("retro", () => {
 
 describe("the plugin is public", () => {
   it("names no particular chat command for the owner", () => {
-    for (const f of walk(PLUGIN)) expect(readFileSync(f, "utf8"), f).not.toMatch(/chat (founder|admin|inbox)/);
+    for (const f of walk(PLUGIN)) expect(readFileSync(f, "utf8"), f).not.toMatch(/`chat [a-z]/);
   });
 });
