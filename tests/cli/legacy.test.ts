@@ -127,7 +127,7 @@ describe("runLegacy", () => {
 
 describe("REMOVED_COMMANDS", () => {
   it("covers removed commands with replacements", () => {
-    for (const c of ["audit", "repair", "doctor", "compact", "ready", "daemon"]) {
+    for (const c of ["audit", "repair", "compact", "ready", "daemon"]) {
       expect(REMOVED_COMMANDS[c]).toMatch(new RegExp(`^${c}: removed in meto 2\\.0\\. `));
       expect(REMOVED_COMMANDS[c]).not.toContain("\n");
     }
@@ -146,6 +146,6 @@ describe("REMOVED_COMMANDS", () => {
     );
   });
   it("lists legacy commands", () => {
-    expect(LEGACY_COMMANDS).toEqual(["status", "repair", "audit", "doctor", "ready", "compact", "daemon"]);
+    expect(LEGACY_COMMANDS).toEqual(["status", "repair", "audit", "ready", "compact", "daemon"]);
   });
 });

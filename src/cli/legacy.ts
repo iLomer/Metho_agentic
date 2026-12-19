@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { findProjectRoot } from "./project-root.js";
 
 // dist/cli/legacy.js -> package root is ../../ (same file index.ts reads for --version)
-const { version: VERSION } = createRequire(import.meta.url)("../../package.json") as { version: string };
+export const { version: VERSION } = createRequire(import.meta.url)("../../package.json") as { version: string };
 
 export const MIGRATE_HINT =
   `meto: this is a meto 0.x project. Run \`npx meto-cli@${VERSION} migrate\` to move it to 2.0.`;
@@ -14,7 +14,6 @@ export const LEGACY_COMMANDS: readonly string[] = [
   "status",
   "repair",
   "audit",
-  "doctor",
   "ready",
   "compact",
   "daemon",
@@ -25,8 +24,6 @@ export const REMOVED_COMMANDS: Record<string, string> = {
     `audit: removed in meto 2.0. To set meto up in an existing project run \`npx meto-cli@${VERSION} init\` there (it never overwrites files).`,
   repair:
     "repair: removed in meto 2.0. Slice files need no repair; run `meto-cli status` to see problems.",
-  doctor:
-    "doctor: removed in meto 2.0. `meto-cli status` reports problems and Claude Code checks the plugin (`claude plugin list`).",
   compact:
     "compact: removed in meto 2.0. The session writes ai/handoff/current.md; the meto plugin shows it at session start.",
   ready:

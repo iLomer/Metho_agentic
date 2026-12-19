@@ -163,6 +163,16 @@ describe("meto-cli binary", () => {
     expect(run.stdout).toBe("");
   });
 
+  it("doctor runs here in a 0.x project and says to migrate", { timeout: TEST_TIMEOUT }, async () => {
+    await mkdir(join(dir, "ai/tasks"), { recursive: true });
+    await writeFile(join(dir, "ai/tasks/tasks-todo.md"), "# Todo\n");
+    const run = meto(["doctor"], dir);
+    expect(run.code).toBe(1);
+    expect(run.stdout).toContain("This is a meto 0.x project.");
+    expect(run.stderr).toBe("");
+    expect(meto(["--help"], dir).stdout).toContain("doctor");
+  });
+
   it("--help names -y next to --yes", { timeout: TEST_TIMEOUT }, () => {
     const run = meto(["--help"], dir);
     expect(run.stdout).toContain("init [folder] [--name N] [--stack S] [--yes, -y]");
