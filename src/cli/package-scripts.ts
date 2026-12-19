@@ -11,9 +11,9 @@ export async function readScripts(root: string): Promise<Record<string, string> 
   }
 }
 
-/** The package script a command runs from the project folder: `npm test`, `pnpm run lint`. Undefined for anything else. */
+/** The package script a command runs from the project folder: `npm test`, `pnpm run lint`. Undefined for anything else (`bun test` is Bun's own runner). */
 export function scriptName(command: string): string | undefined {
-  const m = /^(?:npm|pnpm|yarn|bun)\s+(?:(test|t)(?=\s|$)|run\s+([\w:.-]+))/.exec(command.trim());
+  const m = /^(?:(?:npm|pnpm|yarn)\s+(test|t)(?=\s|$)|(?:npm|pnpm|yarn|bun)\s+run\s+([\w:.-]+))/.exec(command.trim());
   if (!m) return undefined;
   return m[1] !== undefined ? "test" : m[2];
 }

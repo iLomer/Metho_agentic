@@ -1,73 +1,65 @@
 import type { TechStack } from "../types.js";
+import { execCommand, scriptCommand, type PackageManager } from "../package-manager.js";
 import { METO_MARKETPLACE, METO_PLUGIN_ID, METO_REPO } from "../plugin-ref.js";
 
+/** Nothing here pushes, deletes, or runs code of the caller's choice: `meto doctor` flags rules that do. */
 const UNIVERSAL_ALLOWS: string[] = [
   "Read",
   "Edit",
   "Write",
   "Glob",
   "Grep",
-  "Bash(git *)",
+  "Bash(git status *)",
+  "Bash(git diff *)",
+  "Bash(git log *)",
+  "Bash(git show *)",
+  "Bash(git ls-files *)",
+  "Bash(git rev-parse *)",
+  "Bash(git add *)",
+  "Bash(git commit *)",
+  "Bash(git config user.email)",
+  "Bash(git config --get *)",
   "Bash(ls *)",
   "Bash(cat *)",
-  "Bash(echo *)",
   "Bash(mkdir *)",
-  "Bash(cp *)",
-  "Bash(mv *)",
-  "Bash(rm *)",
-  "Bash(find *)",
-  "Bash(which *)",
   "Bash(pwd)",
-  "Bash(cd *)",
 ];
 
 /** The shim the plugin puts on PATH; Bash and PowerShell name it separately. */
 const METO_ALLOWS: string[] = ["Bash(meto *)", "PowerShell(meto *)"];
 
-const NODE_TS_ALLOWS: string[] = [
-  "Bash(npm run *)",
-  "Bash(npm test)",
-  "Bash(npx tsc *)",
-  "Bash(npx vitest *)",
-  "Bash(npx *)",
-  "Bash(node *)",
-];
+const nodeAllows = (manager: PackageManager): string[] =>
+  [
+    scriptCommand(manager, "test"),
+    `${scriptCommand(manager, "test")} *`,
+    ...["build", "lint", "typecheck"].map((s) => scriptCommand(manager, s)),
+    ...["tsc", "vitest", "jest", "eslint"].map((t) => `${execCommand(manager, t)} *`),
+  ].map((command) => `Bash(${command})`);
 
-const PYTHON_ALLOWS: string[] = [
-  "Bash(pytest *)",
-  "Bash(pip install *)",
-  "Bash(pip *)",
-  "Bash(python *)",
-  "Bash(uv *)",
-  "Bash(uvicorn *)",
-  "Bash(alembic *)",
-];
+const PYTHON_ALLOWS: string[] = ["Bash(pytest *)", "Bash(mypy *)", "Bash(ruff *)"];
 
 const GO_ALLOWS: string[] = [
   "Bash(go test *)",
   "Bash(go build *)",
-  "Bash(go run *)",
-  "Bash(go fmt *)",
   "Bash(go vet *)",
-  "Bash(golangci-lint *)",
+  "Bash(go fmt *)",
+  "Bash(golangci-lint run *)",
 ];
 
 const FLUTTER_ALLOWS: string[] = [
-  "Bash(flutter test)",
-  "Bash(flutter pub *)",
-  "Bash(flutter run *)",
-  "Bash(flutter build *)",
-  "Bash(dart *)",
-  "Bash(fvm *)",
+  "Bash(flutter test *)",
+  "Bash(flutter analyze *)",
+  "Bash(dart analyze *)",
+  "Bash(dart format *)",
 ];
 
-function getStackSpecificAllows(stack: TechStack): string[] {
+function getStackSpecificAllows(stack: TechStack, manager: PackageManager): string[] {
   switch (stack) {
     case "nodejs-cli":
     case "nextjs-supabase":
     case "vite-react":
     case "react-native":
-      return NODE_TS_ALLOWS;
+      return nodeAllows(manager);
     case "python-fastapi":
       return PYTHON_ALLOWS;
     case "go":
@@ -131,7 +123,7 @@ export function checkSettingsShape(settings: Record<string, unknown>): void {
  * Throws SettingsParseError when `existing` is not a JSON object or has a
  * key meto adds to with the wrong type.
  */
-export function buildSettings(stack: TechStack, existing?: string): string {
+export function buildSettings(stack: TechStack, existing?: string, manager: PackageManager = "npm"): string {
   const hasExisting = existing !== undefined && existing.trim() !== "";
   const base: Record<string, unknown> = hasExisting ? parseSettings(existing) : {};
   if (hasExisting) checkSettingsShape(base);
@@ -141,7 +133,7 @@ export function buildSettings(stack: TechStack, existing?: string): string {
     ? [...(permissions.allow as unknown[])]
     : [];
   let added = false;
-  for (const entry of [...UNIVERSAL_ALLOWS, ...getStackSpecificAllows(stack), ...METO_ALLOWS]) {
+  for (const entry of [...UNIVERSAL_ALLOWS, ...getStackSpecificAllows(stack, manager), ...METO_ALLOWS]) {
     if (!allow.includes(entry)) {
       allow.push(entry);
       added = true;

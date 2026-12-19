@@ -3,6 +3,7 @@ import {
   buildSettings,
   SettingsParseError,
 } from "../../src/cli/scaffold/claude-settings.js";
+import { broadRule } from "../../src/cli/doctor/permissions.js";
 import {
   METO_MARKETPLACE,
   METO_PLUGIN,
@@ -32,11 +33,47 @@ describe("plugin-ref", () => {
 describe("buildSettings", () => {
   it("builds fresh settings that enable the plugin", () => {
     const s = JSON.parse(buildSettings("nodejs-cli"));
-    expect(s.permissions.allow).toContain("Bash(npm run *)");
+    expect(s.permissions.allow).toContain("Bash(npm run build)");
     expect(s.enabledPlugins).toEqual({ "meto@meto": true });
     expect(s.extraKnownMarketplaces.meto).toEqual(MARKETPLACE);
     expect(s).not.toHaveProperty("env");
     expect(s).not.toHaveProperty("hooks");
+  });
+
+  const STACKS = ["nextjs-supabase", "react-native", "nodejs-cli", "vite-react", "python-fastapi", "go", "flutter", "custom"] as const;
+  const allowOf = (stack: (typeof STACKS)[number], manager?: "npm" | "pnpm" | "yarn" | "bun"): string[] =>
+    JSON.parse(buildSettings(stack, undefined, manager)).permissions.allow;
+
+  it("allows no push, delete, or free-form code in any stack", () => {
+    for (const stack of STACKS) {
+      const allow = allowOf(stack);
+      expect(allow.flatMap((rule) => broadRule(rule) ?? []), stack).toEqual([]);
+      for (const command of ["git push", "git reset", "rm", "find", "npx prisma", "node -e", "npm run deploy", "pip", "alembic", "python", "go run", "cp", "mv"]) {
+        for (const rule of allow) {
+          const prefix = /^Bash\((.*?) ?\*?\)$/.exec(rule)?.[1];
+          if (prefix !== undefined) expect(`${command} `.startsWith(`${prefix} `), `${stack}: ${rule} allows ${command}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("allows the git commands meto's agents run", () => {
+    for (const c of ["git status *", "git diff *", "git log *", "git show *", "git add *", "git commit *", "git config user.email"]) {
+      expect(allowOf("custom")).toContain(`Bash(${c})`);
+    }
+  });
+
+  it("allows each stack's checks", () => {
+    expect(allowOf("nodejs-cli")).toEqual(expect.arrayContaining(["Bash(npm test *)", "Bash(npm run lint)", "Bash(npx tsc *)", "Bash(npx vitest *)"]));
+    expect(allowOf("python-fastapi")).toEqual(expect.arrayContaining(["Bash(pytest *)", "Bash(mypy *)"]));
+    expect(allowOf("go")).toEqual(expect.arrayContaining(["Bash(go test *)", "Bash(go vet *)", "Bash(go build *)"]));
+    expect(allowOf("flutter")).toEqual(expect.arrayContaining(["Bash(flutter test *)", "Bash(dart analyze *)"]));
+  });
+
+  it("names the project's own package manager", () => {
+    const allow = allowOf("nextjs-supabase", "pnpm");
+    expect(allow).toEqual(expect.arrayContaining(["Bash(pnpm test *)", "Bash(pnpm run build)", "Bash(pnpm exec tsc *)"]));
+    expect(allow.filter((a) => /npm |npx/.test(a.replace(/pnpm/g, "")))).toEqual([]);
   });
 
   it("ends with a newline", () => {
@@ -57,7 +94,7 @@ describe("buildSettings", () => {
     });
     const s = JSON.parse(buildSettings("nodejs-cli", existing));
     expect(s.permissions.allow[0]).toBe("Bash(make *)");
-    expect(s.permissions.allow).toContain("Bash(npm run *)");
+    expect(s.permissions.allow).toContain("Bash(npm run build)");
     expect(new Set(s.permissions.allow).size).toBe(s.permissions.allow.length);
     expect(s.permissions.deny).toEqual(["Bash(rm -rf *)"]);
     expect(s.hooks).toEqual({ Stop: [] });

@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isLegacyProject, VERSION } from "../legacy.js";
 import { checkGate } from "./gate.js";
+import { checkPermissions } from "./permissions.js";
 import type { Finding } from "./finding.js";
 
 const RUBRIC_PATH = "ai/rubric/tester-rubric.md";
@@ -46,5 +47,5 @@ export async function checkProject(root: string): Promise<Finding[]> {
       },
     ];
   }
-  return [...(await checkGate(root)), ...(await checkRubric(root))];
+  return [...(await checkGate(root)), ...(await checkRubric(root)), ...(await checkPermissions(root))];
 }

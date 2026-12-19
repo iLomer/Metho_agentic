@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runDoctor } from "../../../src/cli/commands/doctor.js";
+import { buildSettings } from "../../../src/cli/scaffold/claude-settings.js";
 
 let root: string;
 let out: string;
@@ -77,7 +78,7 @@ describe("meto doctor", () => {
     expect(r.out).toContain("runs no tests");
   });
 
-  for (const command of ["pytest", "go test ./...", "flutter test", "npx vitest run", "pnpm test", "npm --prefix api test", "npm run test:unit"]) {
+  for (const command of ["pytest", "go test ./...", "flutter test", "npx vitest run", "pnpm test", "bun test", "npm --prefix api test", "npm run test:unit"]) {
     it(`takes \`${command}\` as a test command`, async () => {
       await healthy();
       await put({ [DOD]: gate(command), "package.json": scripts({ test: "vitest run", "test:unit": "vitest run unit" }) });
@@ -158,6 +159,16 @@ describe("meto doctor", () => {
     expect(r.code).toBe(1);
     expect(r.out).toContain("1 problem");
     expect(r.out).toMatch(/npx meto-cli@\S+ init/);
+  });
+
+  it("reports broad permissions, and init's own settings are not broad", async () => {
+    await healthy();
+    await put({ ".claude/settings.json": buildSettings("nextjs-supabase") });
+    expect((await doctor()).code).toBe(0);
+    await put({ ".claude/settings.json": JSON.stringify({ permissions: { allow: ["Bash(git *)"] } }) });
+    const r = await doctor();
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("`Bash(git *)`");
   });
 
   it("writes nothing", async () => {

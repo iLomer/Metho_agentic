@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runGit } from "../git.js";
 import { isLegacyProject, MIGRATE_HINT } from "../legacy.js";
+import { detectPackageManager } from "../package-manager.js";
 import { INSTALL_COMMANDS } from "../plugin-ref.js";
 import { buildSettings, SettingsParseError } from "../scaffold/claude-settings.js";
 import { generateStackRules, STACK_RULES_PATH } from "../scaffold/stack-rules.js";
@@ -88,7 +89,7 @@ async function writeSettings(dir: string, stack: TechStack): Promise<{ state: In
   }
   let content: string;
   try {
-    content = buildSettings(stack, existing);
+    content = buildSettings(stack, existing, await detectPackageManager(dir));
   } catch (error) {
     if (error instanceof SettingsParseError) return { state: "invalid", error: error.message };
     throw error;
