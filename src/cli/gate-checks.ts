@@ -15,8 +15,8 @@ function sectionLines(md: string, heading: RegExp): string[] {
       .replace(/^([-*]|\d+\.)\s+(\[[ xX]\]\s+)?/, "")
       .replace(/^`(.*)`$/, "$1")
       .trim();
-    // A `<placeholder>` nobody filled in is not a command.
-    if (item !== "" && !/^<.*>$/.test(item)) items.push(item);
+    // A `<placeholder>` nobody filled in is not a command, and neither is a commented-out line.
+    if (item !== "" && !item.startsWith("#") && !/^<.*>$/.test(item)) items.push(item);
   }
   return items;
 }

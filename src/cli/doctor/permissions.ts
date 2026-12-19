@@ -32,7 +32,7 @@ const COMMANDS: readonly [commands: string[], allows: string][] = [
   [["go run", "deno run", "dart", "fvm", "uv", "uv run", "npx tsx", "npx ts-node"], ANY_CODE],
   [["make", "just"], "run any task, also ones that deploy or delete"],
   [["gh", "gh api", "gh pr", "gh pr merge", "gh repo", "gh release", "gh workflow"], OUTSIDE],
-  [["vercel", "npx vercel", "vercel deploy", "npx vercel deploy", "vercel env", "docker", "docker run", "docker exec", "docker compose", "docker compose exec", "docker compose run", "alembic", "ssh", "scp"], OUTSIDE],
+  [["vercel", "npx vercel", "vercel deploy", "npx vercel deploy", "vercel env", "npx vercel env", "docker", "docker run", "docker exec", "docker compose", "docker compose exec", "docker compose run", "alembic", "ssh", "scp"], OUTSIDE],
   [["supabase", "npx supabase", "supabase db", "npx supabase db", "supabase db reset", "npx supabase db reset", "supabase db push", "npx supabase db push"], OUTSIDE],
   [["aws", "gcloud", "az", "kubectl", "helm", "terraform", "psql", "mysql", "firebase", "netlify", "wrangler", "railway", "fly", "flyctl", "heroku"], OUTSIDE],
   [["prisma", "npx prisma", "prisma db", "npx prisma db", "npx firebase", "npx netlify", "npx wrangler"], OUTSIDE],
@@ -41,7 +41,7 @@ const COMMANDS: readonly [commands: string[], allows: string][] = [
 ];
 
 /** Dangerous with anything after them, not only options: `git push origin *`. */
-const STRICT = /^(find|git (push|reset|clean)|(npm|pnpm|yarn) publish|sudo|gh pr merge|(npx )?vercel deploy|(npx )?supabase db (reset|push))( |$)/;
+const STRICT = /^(find|curl -X|(npx )?vercel env|(npx )?prisma (migrate reset|db push)|git (push|reset|clean)|(npm|pnpm|yarn) publish|sudo|gh pr merge|(npx )?vercel deploy|(npx )?supabase db (reset|push))( |$)/;
 /** Normal work, although an option stands where a broader command would. */
 const NORMAL = /^(git (config --(get|list)|branch (-a|-r|-v+|--(list|show-current))|checkout -b|restore --staged|push --dry-run)(\s|$)|node --test$|\S+ (--version|--help)$)/;
 /** Dangerous as one exact command, with no `*`. */
@@ -49,7 +49,7 @@ const EXACT: readonly [command: RegExp, allows: string][] = [
   [/^git push\b/, PUSH],
   [/^git (reset\b.* --hard|clean\b.* -\w*f)/, LOSE_WORK],
   [/^(npm|pnpm|yarn) publish\b/, "publish a package"],
-  [/^rm\b.* -\w*r\w* (\.{1,2}|\/|~|\*)\/?$/, DELETE],
+  [/^rm\b.* -\w*r\w*\b(.* )?(\.{1,2}|\/|~)\/?$/, DELETE],
   [/^sudo\b/, "run anything as administrator"],
   [/^(gh pr merge|(npx )?vercel (deploy|--prod)|(npx )?supabase db (reset|push))\b/, OUTSIDE],
 ];
@@ -63,7 +63,7 @@ const BROAD = COMMANDS.flatMap(([commands, allows]) => commands.map((command) =>
 const normalize = (command: string): string =>
   command
     .trim()
-    .replace(/^(\w+=\S*\s+)+/, "")
+    .replace(/^(\w+=\S*(\s+|$))+/, "")
     .replace(/^\S*[\\/](?=\S)/, "")
     .replace(/^(\S+)\.(exe|cmd|bat)(?=\s|$)/i, "$1")
     .replace(/^git(\s+(-C|-c)\s+\S+|\s+--no-pager)+/, "git");
@@ -84,6 +84,7 @@ function broadCommand(spec: string): string | undefined {
     const command = normalize(spec.trim());
     return command.includes("--dry-run") ? undefined : EXACT.find(([re]) => re.test(command))?.[1];
   }
+  if (/^\s*rm\s+(-\w+\s+)+(\.\/)?\*$/.test(spec)) return DELETE;
   const before = spec.slice(0, star);
   const command = normalize(before.trimStart().replace(/[\s:]+$/, ""));
   if (command === "") return "run any command";

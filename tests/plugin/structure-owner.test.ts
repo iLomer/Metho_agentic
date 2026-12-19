@@ -128,6 +128,8 @@ describe("what the reviewer found in the owner-away texts", () => {
 describe("a retro whose session ended before sending it", () => {
   it("is sent later instead of being taken for done", () => {
     expect(section(skill("retro"), "Steps")).toMatch(/`not sent yet`[^.]*step 7/);
+    expect(section(skill("retro"), "Steps")).toMatch(/Another file[^.]*`not sent yet`/);
     expect(section(skill("retro"), "The retro file")).toContain("not sent yet");
+    expect(section(skill("retro"), "The answer")).toContain("not sent yet");
   });
 });

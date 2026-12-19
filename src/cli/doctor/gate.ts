@@ -9,6 +9,8 @@ import type { Finding } from "./finding.js";
 const ALLOWS_NO_TESTS = /--pass-?with-?no-?tests(?!\s*=?\s*false)/i;
 const NPM_PLACEHOLDER = /no test specified/;
 /** The last word is a command that always succeeds. */
+/** `rm -rf dist || true` hides nothing worth knowing. */
+const CLEANS_UP = /^\s*(rm|rimraf|mkdir|del|kill|pkill)\s/;
 const IGNORES_FAILURE = /(\|\||;)\s*(true|:|exit 0|(echo|printf)\b[^&|;]*)\s*\)?$/;
 
 /** Where package scripts are looked up. */
@@ -91,7 +93,7 @@ function checkCommand(command: string, { texts, missing }: Reading): Finding | u
       fix: `remove the "pass with no tests" option from ${ALLOWS_NO_TESTS.test(command) ? `the Gate in ${DOD_PATH}` : "the script in package.json"}.`,
     };
   }
-  if (texts.some((t) => IGNORES_FAILURE.test(withoutComment(t)))) {
+  if (texts.some((t) => IGNORES_FAILURE.test(withoutComment(t)) && !CLEANS_UP.test(t))) {
     return {
       problem: `\`${command}\` ignores its own failure.`,
       means: "the gate stays green when this check fails.",

@@ -16,6 +16,21 @@ interface Commit {
   subject: string;
 }
 
+/** Newest first, as git lists them: a revert takes out itself and the next older commit with its title. */
+function withoutReverted(commits: Commit[]): Commit[] {
+  const reverted: string[] = [];
+  return commits.filter(({ subject }) => {
+    const index = reverted.indexOf(subject);
+    if (index >= 0) {
+      reverted.splice(index, 1);
+      return false;
+    }
+    const title = /^Revert "(.*)"$/.exec(subject)?.[1];
+    if (title !== undefined) reverted.push(title);
+    return title === undefined;
+  });
+}
+
 /** The commits `git log` lists for these arguments, without reverted ones; none without git or commits. */
 async function log(root: string, args: string[]): Promise<Commit[]> {
   try {
@@ -24,8 +39,7 @@ async function log(root: string, args: string[]): Promise<Commit[]> {
       .split(/\r?\n/)
       .filter((line) => line.includes(" "))
       .map((line) => ({ sha: line.slice(0, line.indexOf(" ")), subject: line.slice(line.indexOf(" ") + 1) }));
-    const undone = new Set(commits.flatMap((c) => /^Revert "(.*)"$/.exec(c.subject)?.[1] ?? []));
-    return commits.filter((c) => !undone.has(c.subject) && !c.subject.startsWith('Revert "'));
+    return withoutReverted(commits);
   } catch {
     return [];
   }

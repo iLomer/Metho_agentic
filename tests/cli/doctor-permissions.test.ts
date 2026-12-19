@@ -10,7 +10,7 @@ describe("broadRule", () => {
     "Bash(git *)", "Bash(git:*)", "PowerShell(git *)", "Bash(git*)", "Bash(git push)", "Bash(git push *)", "Bash(git push origin main)", "Bash(git reset *)", "Bash(git clean *)",
     "Bash(rm *)", "Bash(rm -rf *)", "Bash(find *)", "Bash(npx *)", "Bash(npm *)", "Bash(npm run *)", "Bash(npm run:*)", "Bash(pnpm *)", "Bash(yarn *)",
     "Bash(node *)", "Bash(python *)", "Bash(pip *)", "Bash(gh *)", "Bash(vercel *)", "Bash(sudo *)", "Bash(bash *)", "Bash(npm publish)", "Bash(npm publish *)",
-    "Bash(find src *)", "Bash(git -C . push *)", "Bash(git -C app push)", "Bash(deno run *)", "Bash(bun x *)", "Bash(yarn exec *)", "Bash(npm run-script *)", "Bash(py *)", "Bash(vercel env *)",
+    "Bash(rm -rf ./*)", "Bash(rm -r -f .)", "Bash(NODE_ENV=test *)", "Bash(npx prisma migrate reset *)", "Bash(npx prisma db push *)", "Bash(vercel env rm *)", "Bash(npx vercel env *)", "Bash(curl -X POST *)", "Bash(find src *)", "Bash(git -C . push *)", "Bash(git -C app push)", "Bash(deno run *)", "Bash(bun x *)", "Bash(yarn exec *)", "Bash(npm run-script *)", "Bash(py *)", "Bash(vercel env *)",
     "Bash(docker compose exec *)", "Bash(NODE_ENV=test node *)", "Bash(cd app && git push)", "Bash(npm run build && git push)", "Bash(rm -rf .)", "Bash(npx prisma *)", "Bash(kubectl *)", "Bash(terraform *)", "Bash(psql *)",
     "Bash(npx -y *)", "Bash(npx tsx *)", "Bash(npm exec *)", "Bash(node -e *)", "Bash(python -c *)", "Bash(python -m *)", "Bash(bash -c *)", "PowerShell(powershell -Command *)", "Bash(make *)",
     "Bash(git -C *)", "Bash(git checkout *)", "Bash(git restore *)", "Bash(git branch *)", "Bash(git stash *)", "Bash(git p*)", "Bash(g*)",

@@ -112,6 +112,16 @@ describe("checkUnreviewed", () => {
     expect(await checkUnreviewed(root)).toEqual([]);
   });
 
+  it("counts work that was reverted and then landed again", async () => {
+    await slice("A-001", "todo");
+    commit("docs: slices");
+    for (const [text, subject] of [["x", "feat: form (A-001)"], ["y", 'Revert "feat: form (A-001)"'], ["z", "feat: form (A-001)"]]) {
+      await put("src/a.ts", text);
+      commit(subject);
+    }
+    expect(await checkUnreviewed(root)).toHaveLength(1);
+  });
+
   it("does not count a slice only mentioned in a commit's body", async () => {
     await slice("A-002", "todo");
     await put("src/a.ts", "x");

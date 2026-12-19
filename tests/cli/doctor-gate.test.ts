@@ -76,12 +76,12 @@ const TEST = { test: "vitest run" };
 describe("what a Gate command really runs", () => {
   for (const command of [
     "cargo check && cargo build", "deno check main.ts", "composer check-platform-reqs", "cargo build --bin test", "npx playwright install", "npm install -D vitest",
-    "docker build -t test .", "mypy tests", "cp .env.test .env", "echo run the test", "mvn verify -DskipTests", "gradle build -x test",
+    "docker build -t test .", "mypy tests", "cp .env.test .env", "echo run the test", "mvn verify -DskipTests", "dart analyze lib test", "uvx ruff check test", "npx standard lib test", "uv sync --group test", "cargo test --no-run", "npx jest --listTests", "npx vitest --version", "pytest --collect-only", "gradle build -x test",
   ]) {
     it(`is no test: \`${command}\``, async () => expect(await problems([command])).toContain("runs no tests"));
   }
   for (const command of [
-    "npx turbo lint test", "pnpm vitest run", "pnpm jest", "npx turbo run test", "npx react-scripts test", "uv run python -m pytest", "poetry run python -m pytest", ".venv/bin/python -m pytest",
+    "npx turbo lint test", "ctest --test-dir build", "npx vitest run build", "pytest ci", "php vendor/bin/phpunit", "node test/run.js", "./scripts/test", "zig build test", "cmake --build build --target test", "npx tsx --test tests/a.ts", "gotestsum", "npm test --ws", "pnpm vitest run", "pnpm jest", "npx turbo run test", "npx react-scripts test", "uv run python -m pytest", "poetry run python -m pytest", ".venv/bin/python -m pytest",
     ".venv\\Scripts\\python.exe -m pytest", "py -m pytest", "python manage.py test", "php artisan test", "bin/rails test", "bash scripts/test.sh", "(cd app && npm test)",
     "bun run vitest", "yarn run vitest", "npm exec -- vitest run", "npx nx run-many -t test", "cargo nextest run", "mvn package", "gradle build", "docker compose run web pytest",
     "yarn workspace web test", 'bash -c "npm run x; pytest"', "./gradlew :app:testDebugUnitTest", "node --test",
@@ -123,11 +123,21 @@ describe("a missing script or package.json", () => {
   });
 });
 
+describe("a commented-out Gate line", () => {
+  it("is not a command, so it is no test either", async () => {
+    expect(parseGateCommands("## Gate\nnpx tsc\n# npm test (none yet)\n```\n  # pytest\n```\n#go test\n")).toEqual(["npx tsc"]);
+    for (const line of ["# npm test (no tests yet)", "- # pytest", "#go test ./..."]) {
+      expect(await problems(["npx tsc --noEmit", line], {}), line).toContain("runs no tests");
+    }
+    expect(await problems(["npm test"], { test: "# vitest run" })).toContain("runs no tests");
+  });
+});
+
 describe("a Gate command that hides its result", () => {
   for (const command of ["npm test; exit 0", "npm test; true", "npm test || echo failed", "npm test || true # for now", "(npm test || true)"]) {
     it(`is reported: \`${command}\``, async () => expect(await problems([command], TEST)).toContain("ignores"));
   }
-  for (const command of ["npm test -- --passWithNoTests=false", "npm test || exit 1", "npm test || (echo failed && exit 1)", "echo start; npm test"]) {
-    it(`is not claimed: \`${command}\``, async () => expect(await problems([command], TEST)).toBe(""));
+  for (const command of ["npm test -- --passWithNoTests=false", "npm test || exit 1", "npm test || (echo failed && exit 1)", "echo start; npm test", "npm run clean && npm test"]) {
+    it(`is not claimed: \`${command}\``, async () => expect(await problems([command], { ...TEST, clean: "rm -rf dist || true" })).toBe(""));
   }
 });
