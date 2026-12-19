@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { isLegacyProject, VERSION } from "../legacy.js";
 import { checkGate } from "./gate.js";
+import { checkHandoffs } from "./handoffs.js";
 import { checkPermissions } from "./permissions.js";
 import type { Finding } from "./finding.js";
 
@@ -47,5 +48,10 @@ export async function checkProject(root: string): Promise<Finding[]> {
       },
     ];
   }
-  return [...(await checkGate(root)), ...(await checkRubric(root)), ...(await checkPermissions(root))];
+  return [
+    ...(await checkGate(root)),
+    ...(await checkRubric(root)),
+    ...(await checkHandoffs(root)),
+    ...(await checkPermissions(root)),
+  ];
 }

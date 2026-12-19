@@ -56,6 +56,11 @@ describe("session-start", () => {
     expect(stdout).toContain("Open questions: start meto:grill");
   });
 
+  it("the primer sends a handoff file to meto:slices", () => {
+    project();
+    expect(run("session-start.mjs").stdout).toMatch(/^- .*ai\/HANDOFF-\*\.md.*meto:slices/m);
+  });
+
   it("prints nothing outside a meto 2 project", () => {
     const { status, stdout } = run("session-start.mjs");
     expect(status).toBe(0);

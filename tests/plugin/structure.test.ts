@@ -101,7 +101,7 @@ describe("plugin contents", () => {
   it("backticked ai/ paths in markdown point at something real", () => {
     const allowedPrefixes = [
       "ai/context/glossary.md", "ai/specs/", "ai/slices/",
-      "ai/rubric/", "ai/archive/", "ai/handoff/",
+      "ai/rubric/", "ai/archive/", "ai/handoff/", "ai/HANDOFF-", "ai/retros/",
     ];
     const bad: string[] = [];
     for (const f of files.filter((n) => n.endsWith(".md"))) {

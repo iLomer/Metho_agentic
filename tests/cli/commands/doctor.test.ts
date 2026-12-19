@@ -171,6 +171,36 @@ describe("meto doctor", () => {
     expect(r.out).toContain("`Bash(git *)`");
   });
 
+  describe("handoffs", () => {
+    const slice = (spec: string): string => `# slice-001 — T\n**Status:** todo\n**Spec:** ${spec}\n`;
+
+    it("reports a handoff no slice names", async () => {
+      await healthy();
+      await put({ "ai/HANDOFF-seo.md": "# Handoff\n", "ai/slices/slice-001.md": slice("ai/specs/other.md") });
+      const r = await doctor();
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("ai/HANDOFF-seo.md");
+      expect(r.out).toContain("/meto:slices ai/HANDOFF-seo.md");
+    });
+
+    it("is quiet once an open or done slice names it", async () => {
+      await healthy();
+      await put({
+        "ai/HANDOFF-seo.md": "x",
+        "ai/HANDOFF-gsc.md": "x",
+        "ai/slices/slice-001.md": slice("`ai/HANDOFF-seo.md`"),
+        "ai/slices/done/slice-002.md": slice("ai/HANDOFF-gsc.md").replace("slice-001", "slice-002").replace("todo", "done"),
+      });
+      expect((await doctor()).out).toContain("no problems found");
+    });
+
+    it("does not take the session handoff or other files for one", async () => {
+      await healthy();
+      await put({ "ai/handoff/current.md": "x", "ai/notes.md": "x", "ai/archive/HANDOFF-old.md": "x" });
+      expect((await doctor()).code).toBe(0);
+    });
+  });
+
   it("writes nothing", async () => {
     await healthy();
     await rm(join(root, "ai/rubric/tester-rubric.md"));
