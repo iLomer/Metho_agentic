@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { runGit } from "./git.js";
 
 export const DOD_PATH = "ai/workflows/definition-of-done.md";
@@ -11,17 +9,19 @@ function sectionLines(md: string, heading: RegExp): string[] {
   const items: string[] = [];
   for (const line of lines.slice(start + 1)) {
     if (line.startsWith("## ")) break;
+    if (line.trim().startsWith("```")) continue;
     const item = line
       .trim()
-      .replace(/^[-*]\s+/, "")
+      .replace(/^([-*]|\d+\.)\s+(\[[ xX]\]\s+)?/, "")
       .replace(/^`(.*)`$/, "$1")
       .trim();
-    if (item !== "") items.push(item);
+    // A `<placeholder>` nobody filled in is not a command, and neither is a commented-out line.
+    if (item !== "" && !item.startsWith("#") && !/^<.*>$/.test(item)) items.push(item);
   }
   return items;
 }
 
-/** The lines under `## Gate` in the definition of done, in order (bullets and backticks stripped). */
+/** The lines under `## Gate` in the definition of done, in order (list marks, backticks and code fences stripped). */
 export function parseGateCommands(md: string): string[] {
   return sectionLines(md, /^##\s+Gate\s*$/i);
 }
@@ -90,16 +90,4 @@ export async function editedProtected(root: string, commits: string[], patterns:
     }
   }
   return [...hit];
-}
-
-export async function suggestGateSection(root: string): Promise<string> {
-  const names: string[] = [];
-  try {
-    const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { scripts?: Record<string, string> };
-    for (const n of ["typecheck", "lint", "build", "test"]) if (pkg.scripts?.[n] !== undefined) names.push(n);
-  } catch {
-    // no readable package.json: suggest nothing specific
-  }
-  const cmds = names.map((n) => (n === "test" ? "npm test" : `npm run ${n}`));
-  return ["## Gate", ...(cmds.length > 0 ? cmds : ["<one command per line, each exits 0 when the work is good>"])].join("\n");
 }

@@ -2,6 +2,7 @@
 
 import { readFile } from "node:fs/promises";
 import { runBoard } from "./commands/board.js";
+import { runDoctor } from "./commands/doctor.js";
 import { runInit } from "./commands/init.js";
 import { runGate } from "./commands/gate.js";
 import { runMigrate } from "./commands/migrate.js";
@@ -19,7 +20,7 @@ import {
 // dist/cli/index.js -> package root is ../../
 const PACKAGE_JSON = new URL("../../package.json", import.meta.url);
 
-const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate", "move", "board"];
+const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate", "move", "board", "doctor"];
 
 const HELP = `Usage: meto-cli <command> [options]
 
@@ -34,6 +35,7 @@ Commands:
   move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]
                                Move a slice and commit its file
   board                        Live board of the slices (arrows move, enter opens a card, b backlog, q quits)
+  doctor                       Say what is missing for the tester to do its job, and how to fix it
 
 Options:
   --help, -h      Show this help
@@ -89,6 +91,8 @@ async function main(argv: string[]): Promise<number> {
       return runMove(args, root);
     case "board":
       return runBoard(args, root);
+    case "doctor":
+      return runDoctor(args, root);
   }
 
   if (Object.hasOwn(REMOVED_COMMANDS, command)) {

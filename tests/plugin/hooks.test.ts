@@ -56,6 +56,21 @@ describe("session-start", () => {
     expect(stdout).toContain("Open questions: start meto:grill");
   });
 
+  it("the primer sends a handoff file to meto:slices", () => {
+    project();
+    expect(run("session-start.mjs").stdout).toMatch(/^- .*ai\/HANDOFF-\*\.md.*meto:slices/m);
+  });
+
+  it("the primer says to run the retro once when a spec or epic is done", () => {
+    project();
+    expect(run("session-start.mjs").stdout).toMatch(/^- .*last slice of a spec or epic.*meto:retro once/m);
+  });
+
+  it("leaves the handoff at least 600 bytes", () => {
+    project("x".repeat(580) + "\nEND\n");
+    expect(run("session-start.mjs").stdout).toContain("END");
+  });
+
   it("prints nothing outside a meto 2 project", () => {
     const { status, stdout } = run("session-start.mjs");
     expect(status).toBe(0);

@@ -13,10 +13,23 @@ describe("README", () => {
     for (const c of INSTALL_COMMANDS) expect(readme).toContain(c);
   });
   it("README names every CLI command", () => {
-    for (const c of ["init", "status", "slice", "migrate", "gate", "move", "board"]) expect(readme).toMatch(new RegExp(`meto-cli(@\\S+)? ${c}`));
+    for (const c of ["init", "status", "slice", "migrate", "gate", "move", "board", "doctor"]) expect(readme).toMatch(new RegExp(`meto-cli(@\\S+)? ${c}`));
   });
   it("README describes gate, move, the round limit and the board", () => {
     for (const t of ["meto-cli gate", "meto-cli move", "3 rounds", "live board"]) expect(readme).toContain(t);
+  });
+  it("README says how to add meto to an existing project, from the Gate to a first test", () => {
+    const start = readme.indexOf("## Adding meto to an existing project");
+    expect(start).toBeGreaterThan(0);
+    const part = readme.slice(start, readme.indexOf("\n## ", start + 5));
+    for (const t of ["meto-cli@", "doctor", "## Gate", "first slice", "migrate"]) expect(part).toContain(t);
+  });
+  it("README says the retro runs by itself and that init's permissions are narrow", () => {
+    expect(readme).not.toContain("`/meto:pr` and `/meto:retro` run only when you ask");
+    expect(readme).toContain("once per finished spec or epic");
+    expect(readme).toContain("ai/retros/");
+    expect(readme).toContain("HANDOFF-");
+    expect(readme).toMatch(/permissions[^\n]*narrow/);
   });
   it("README explains the $meto sidebar setting and what o opens", () => {
     expect(readme).toContain("`$meto`");

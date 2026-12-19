@@ -2,9 +2,11 @@ import * as p from "@clack/prompts";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { missingGateNote } from "../gate-advice.js";
 import { runGit } from "../git.js";
 import { isLegacyProject, MIGRATE_HINT } from "../legacy.js";
-import { INSTALL_COMMANDS } from "../plugin-ref.js";
+import { detectPackageManager } from "../package-manager.js";
+import { INSTALL_COMMANDS, RESTART_NOTE } from "../plugin-ref.js";
 import { buildSettings, SettingsParseError } from "../scaffold/claude-settings.js";
 import { generateStackRules, STACK_RULES_PATH } from "../scaffold/stack-rules.js";
 import { getCodeGuidelines, getDefinitionOfDone, getStackDescription } from "../stacks.js";
@@ -88,7 +90,7 @@ async function writeSettings(dir: string, stack: TechStack): Promise<{ state: In
   }
   let content: string;
   try {
-    content = buildSettings(stack, existing);
+    content = buildSettings(stack, existing, await detectPackageManager(dir));
   } catch (error) {
     if (error instanceof SettingsParseError) return { state: "invalid", error: error.message };
     throw error;
@@ -123,7 +125,7 @@ export async function initProject(dir: string, opts: InitOptions, templatesDir =
   const tokens: Record<string, string> = {
     PROJECT_NAME: opts.name,
     TECH_STACK: getStackDescription(opts.stack, opts.customStack),
-    DEFINITION_OF_DONE: getDefinitionOfDone(opts.stack, opts.customStack),
+    DEFINITION_OF_DONE: getDefinitionOfDone(opts.stack, opts.customStack, await detectPackageManager(dir)),
     CODE_GUIDELINES_STACK: getCodeGuidelines(opts.stack, opts.customStack),
   };
   const written: string[] = [];
@@ -217,6 +219,7 @@ function summary(result: InitResult): string {
     "Next:",
     "  Run once per clone:",
     ...INSTALL_COMMANDS.map((c) => `    ${c}`),
+    `  ${RESTART_NOTE}`,
     "  Then open Claude Code in this folder and describe the work you want done",
   );
   return lines.join("\n") + "\n";
@@ -269,5 +272,7 @@ export async function runInit(args: string[], cwd: string, isInteractive: () => 
   }
   if (result.gitProblem !== undefined) process.stderr.write(gitWarning(result.gitProblem));
   process.stdout.write(summary(result));
+  const gateNote = await missingGateNote(dir);
+  if (gateNote !== undefined) process.stdout.write(`\n${gateNote}\n`);
   return 0;
 }

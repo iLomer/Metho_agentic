@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { findProjectRoot } from "../project-root.js";
 import { readSlices } from "../slices/read.js";
 import { gateFilePath } from "../slices/round-files.js";
-import { DOD_PATH, editedProtected, parseGateCommands, parseProtectedPaths, suggestGateSection, uncommittedOutsideAi } from "../gate-checks.js";
+import { missingGateNote } from "../gate-advice.js";
+import { DOD_PATH, editedProtected, parseGateCommands, parseProtectedPaths, uncommittedOutsideAi } from "../gate-checks.js";
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const TAIL_LINES = 30;
@@ -147,8 +148,7 @@ export async function runGate(args: string[], cwd: string): Promise<number> {
   }
   const commands = parseGateCommands(dod);
   if (commands.length === 0) {
-    const suggestion = await suggestGateSection(root);
-    process.stderr.write(`${DOD_PATH} has no Gate section. Add this to ${DOD_PATH}:\n\n${suggestion}\n`);
+    process.stderr.write(`${await missingGateNote(root)}\n`);
     return 1;
   }
 

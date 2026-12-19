@@ -9,7 +9,7 @@ import { communityNote, ruleNotes } from "./rule-notes.js";
 import { migrateSettings } from "./settings.js";
 import { redundantHeadings } from "./claude-md.js";
 import { runGit } from "../git.js";
-import { INSTALL_COMMANDS } from "../plugin-ref.js";
+import { INSTALL_COMMANDS, RESTART_NOTE } from "../plugin-ref.js";
 import type { SliceStatus } from "../slices/types.js";
 
 export { ARCHIVE, isArchivedCode };
@@ -185,7 +185,7 @@ export async function planMigration(root: string): Promise<MigrationPlan> {
   const nothingToDo = writes.length === 0 && moves.length === 0 && settings === undefined;
   if (!nothingToDo && firstMigrate) {
     notes.push("Renamed agents and commands:", ...RENAMES.map((r) => `  ${r}`));
-    notes.push("Install the plugin:", ...INSTALL_COMMANDS.map((c) => `  ${c}`));
+    notes.push("Install the plugin:", ...INSTALL_COMMANDS.map((c) => `  ${c}`), `  ${RESTART_NOTE}`);
   }
 
   const plan: MigrationPlan = { writes, moves, notes, problems, nothingToDo };

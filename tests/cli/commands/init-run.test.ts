@@ -46,6 +46,13 @@ describe("runInit", () => {
     expect(await read("CLAUDE.md")).toMatch(/^# demo/);
   });
 
+  it("says to restart Claude Code after the plugin install, and not to build by hand before that", async () => {
+    await runInit(["--name", "demo", "--stack", "go", "--yes"], dir);
+    const stdout = out.join("");
+    expect(stdout.indexOf("Restart Claude Code now")).toBeGreaterThan(stdout.indexOf(INSTALL_COMMANDS[1]));
+    expect(stdout).toContain("skips the tester");
+  });
+
   describe("git", () => {
     afterEach(() => {
       vi.unstubAllEnvs();

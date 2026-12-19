@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { planMigration } from "../../../src/cli/migrate/plan.js";
 import type { MigrationPlan } from "../../../src/cli/migrate/plan.js";
@@ -110,7 +110,7 @@ describe("planMigration archives code on the 0.x fixture", () => {
     expect(plan.problems).toContain(`${A}a.ts: ${A}a.ts.txt already exists; not renamed`);
   });
 
-  it("does not follow a linked folder when renaming code", async () => {
+  it("does not follow a linked folder when renaming code", async ({ skip }) => {
     const outside = join(base, "shared");
     await mkdir(outside, { recursive: true });
     await writeFile(join(outside, "meto.ts"), "x");
@@ -121,6 +121,9 @@ describe("planMigration archives code on the 0.x fixture", () => {
       if ((error as NodeJS.ErrnoException).code === "EPERM") return;
       throw error;
     }
+    // Windows can refuse to follow a junction a restricted account made; the plan then says "cannot check".
+    const followed = await stat(join(root, ".claude/skills/meto")).then(() => true, () => false);
+    skip(!followed, "this account cannot follow folder links");
     await mkdir(join(root, A, "old"), { recursive: true });
     await symlink(outside, join(root, A, "old/linked"), process.platform === "win32" ? "junction" : "dir");
     const plan = await planMigration(root);
