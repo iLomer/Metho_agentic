@@ -32,7 +32,7 @@ npx meto-cli@2.2.0 init
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
 
-The permissions `init` adds are narrow: git commands that only read, add or commit, and the stack's own test, lint, type check and build commands. Nothing it allows can push, delete files or run any package. Agents ask for the rest, or stop and say what they need when nobody can answer. Add an exact command to `.claude/settings.json` when your project needs it. File edits are allowed, because the agents write the code.
+The permissions `init` adds are narrow: git commands that only read, add or commit, and the stack's own test, lint, type check and build commands. None of them is a push, a delete or a free choice of package. They are not a sandbox: tests and builds run the code the agents write. Agents ask for the rest, or stop and say what they need when nobody can answer. Add an exact command to `.claude/settings.json` when your project needs it. File edits are allowed, because the agents write the code.
 
 Then open Claude Code in the folder and describe the work you want done.
 
@@ -55,7 +55,7 @@ This works for a project with no tests too.
 - `/meto:slices`: breaks a spec, a handoff file, or any plan, into slices. You approve the breakdown before any file is written. See [Handoffs](#handoffs) for the one exception.
 - `/meto:cook`: builds the ready slices test-first, then the tester reviews each one.
 - `/meto:pr`: opens a pull request with a summary, the evidence and the merge risk. It shows you the title and body first and never merges.
-- `/meto:retro`: looks back at a spec's slices, an epic or a session, and brings you at most 3 improvements in plain words: what happened, what it means for you, and one concept worth knowing. You answer "yes 1, no 2" and it applies only what you said yes to. The exact edits wait in `ai/retros/`.
+- `/meto:retro`: looks back at a spec's slices, an epic or a session, and brings you at most 3 improvements in plain words: what happened, what it means for you, and one concept worth knowing. You answer, for example, "yes 1, no 2" and it applies only what you said yes to. The exact edits wait in `ai/retros/`.
 
 You do not have to type these. When you bring work, Claude picks the path and says which in one line, so you can redirect it: a small, clear fix it does at once, test-first; work with open questions starts `meto:grill`, which goes on to `meto:spec` and `meto:slices`; clear work in several pieces goes straight to `meto:slices`. It offers `/meto:cook` rather than starting it, because cook launches agents. Claude starts `meto:retro` once per finished spec or epic. `/meto:pr` runs only when you ask.
 
@@ -65,7 +65,7 @@ Each step also works alone. `/meto:slices` can slice a bug list, and `/meto:cook
 
 A handoff is work someone else wrote down for this project, in `ai/HANDOFF-<name>.md`. Run `/meto:slices ai/HANDOFF-<name>.md`, so the work becomes slices and the tester checks it. `meto-cli doctor` lists handoffs that no slice names.
 
-When a handoff is being sliced and nobody is in the session, Claude does not wait for your approval. It sends you the list of slices, you can answer "stop", and it goes on. This and the retro's answer by message need a way to reach you: name the command or channel in your `CLAUDE.md`, and say how it marks a message as really yours. Without one, Claude asks in the session and waits. Merging, deploying and publishing always need your yes.
+When a handoff is being sliced and nobody is in the session, Claude does not wait for your approval, as long as the work is your own request. It sends you the list of slices, you can answer "stop", and it goes on. This and the retro's answer by message need a way to reach you: name the command or channel in your `CLAUDE.md`, and say how it marks a message as really yours. Without one, Claude asks in the session and waits. Merging, deploying and publishing always need your yes.
 
 ## Slices
 
@@ -145,7 +145,7 @@ Run any command with `npx meto-cli@2.2.0 <command>`. Inside Claude Code the plug
 | `meto-cli gate <slice> [--timeout S]` | Runs the Gate commands from `ai/workflows/definition-of-done.md` on the slice's last commit and writes the round's gate file in `ai/rubric/`. `--timeout` is in seconds. |
 | `meto-cli move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]` | Moves a slice to a status and commits its file. It keeps the History, the 3-round limit and the `done/` folder. `in-progress` back to `todo` needs `--reason`. `in-progress` without a meto agent in `--agent` works, but warns that the slice still needs the tester. |
 | `meto-cli board` | A live board of the slices in the terminal: each card is a rounded box with the slice's number, title, where it is, and one row of gate and review badges per round (green pass, red fail, yellow conditional pass, grey not run yet). Arrows move and `enter` opens a card: a sidebar lists the slice file, its spec and each round's gate and score files with their verdicts (`↑`/`↓` choose one), and the chosen file is drawn readable, a gate or score file with its verdict and Summary first. PgUp/PgDn, `j`/`k` and Home/End scroll it, Esc goes back to the board. `o` opens the selected card's slice file, or in an open card the chosen file, in `$VISUAL`, `$EDITOR` or the system's default app, `b` shows the backlog, `q` quits. It uses 24-bit colour when `COLORTERM` is `truecolor` or `24bit`, and the basic 16 colours otherwise. Inside Herdr `meto-cli board --open` opens it in its own pane, which closes when you quit; anywhere else it opens nothing and prints the folder and the `npx` command that starts the board in another terminal. To see the session's count in Herdr, add `$meto` to `[ui.sidebar.agents] rows` in Herdr's `config.toml`. |
-| `meto-cli doctor` | Says in plain words what keeps the project's work from being tested, and how to fix it: no Gate, a Gate that runs no tests or passes without any, a missing tester rubric, handoffs nobody sliced, code committed for slices that still wait to be built, and permissions that let agents push, delete or run anything. It writes nothing. It exits 1 when it finds a problem. |
+| `meto-cli doctor` | Says in plain words what keeps the project's work from being tested, and how to fix it: no Gate, a Gate that runs no tests, cannot fail or passes without any, a missing tester rubric, handoffs nobody sliced, code committed for slices that still wait to be built, and permissions that let agents push, delete or run anything. It knows the common commands, not every one: no finding is not a proof. It writes nothing. It exits 1 when it finds a problem. |
 | `meto-cli --help`, `--version` | Shows help, or the installed version. |
 
 ## Upgrading from 0.x

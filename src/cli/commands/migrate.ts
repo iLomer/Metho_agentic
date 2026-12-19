@@ -2,6 +2,7 @@ import * as p from "@clack/prompts";
 import { missingGateNote } from "../gate-advice.js";
 import { applyMigration, MigrationApplyError } from "../migrate/apply.js";
 import { ARCHIVE, planMigration } from "../migrate/plan.js";
+import { probe } from "../migrate/probe.js";
 import type { MigrationPlan } from "../migrate/plan.js";
 
 const ARCHIVE_DIR = `${ARCHIVE}/`;
@@ -73,6 +74,7 @@ export async function runMigrate(
   if (plan.nothingToDo) {
     out("Nothing to migrate.");
     for (const line of describePlan(plan)) out(line);
+    if ((await probe(cwd, "ai/slices")) === "dir") await sayMissingGate(cwd);
     return 0;
   }
 

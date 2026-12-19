@@ -1,4 +1,5 @@
 import type { TechStack } from "./types.js";
+import { inManager, type PackageManager } from "./package-manager.js";
 import { STACK_DESCRIPTIONS } from "./stack-descriptions.js";
 import { CUSTOM_STACK_GUIDELINES, STACK_GUIDELINES, STACK_RULES_POINTER } from "./stack-guidelines.js";
 
@@ -155,8 +156,8 @@ const STACK_GATES: Record<Exclude<TechStack, "custom">, string[]> = {
 /** Paths no agent may change while a slice runs: the definition of done itself is always one. */
 const PROTECTED_PATHS = ["ai/workflows/definition-of-done.md"];
 
-function gateSections(stack: Exclude<TechStack, "custom">): string {
-  return `## Gate\n${STACK_GATES[stack].join("\n")}\n\n## Protected paths\n${PROTECTED_PATHS.join("\n")}`;
+function gateSections(stack: Exclude<TechStack, "custom">, manager: PackageManager): string {
+  return `## Gate\n${STACK_GATES[stack].map((c) => inManager(manager, c)).join("\n")}\n\n## Protected paths\n${PROTECTED_PATHS.join("\n")}`;
 }
 
 /**
@@ -191,11 +192,13 @@ export function getStackDescription(
  *
  * @param stack - The selected tech stack preset
  * @param customStack - The user's free-text stack description (when stack is "custom")
+ * @param manager - The package manager the Gate commands use
  * @returns Formatted markdown string with Definition of Done checklist
  */
 export function getDefinitionOfDone(
   stack: TechStack,
   customStack?: string,
+  manager: PackageManager = "npm",
 ): string {
   if (stack === "custom") {
     return customStack !== undefined
@@ -203,7 +206,7 @@ export function getDefinitionOfDone(
       : CUSTOM_STACK_DOD;
   }
 
-  return `${gateSections(stack)}\n\n${STACK_DODS[stack]}`;
+  return `${gateSections(stack, manager)}\n\n${STACK_DODS[stack]}`;
 }
 
 /**

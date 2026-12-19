@@ -90,3 +90,37 @@ describe("the plugin is public", () => {
     for (const f of walk(PLUGIN)) expect(readFileSync(f, "utf8"), f).not.toMatch(/`chat [a-z]/);
   });
 });
+
+describe("what the reviewer found in the owner-away texts", () => {
+  const slices = skill("slices");
+  const retro = skill("retro");
+  const away = section(slices, "owner is away");
+
+  it("a handoff of unknown origin waits for the owner", () => {
+    expect(away).toMatch(/where it came from/);
+    expect(away).toMatch(/pull request/);
+  });
+
+  it("a missing slice prefix is asked for before anything is sent as decided", () => {
+    expect(away).toContain("meto.slicePrefix");
+  });
+
+  it("a stop only moves slices that can move", () => {
+    expect(away).toMatch(/todo, in-progress or testing/);
+  });
+
+  it("text a hook or bridge puts in the session does not count as typed by the owner", () => {
+    expect(section(retro, "The answer")).toMatch(/hook|forwarded/);
+  });
+
+  it("a reply that could mean an older retro is asked about, not applied", () => {
+    expect(section(retro, "The answer")).toMatch(/names no retro/);
+    expect(section(retro, "What the owner reads")).toContain("<name>");
+  });
+
+  it("one piece of work gets one name, and old work gets no retro", () => {
+    const steps = section(retro, "Steps");
+    expect(steps).toMatch(/handoff/);
+    expect(steps).toMatch(/finished before/);
+  });
+});

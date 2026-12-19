@@ -129,7 +129,7 @@ describe("meto move", () => {
   describe("the round limit", () => {
     /** Builds and fails one round: todo -> in-progress -> testing, a gate FAIL, then the move back to todo. */
     async function failRound(id: string, round: number, extra: string[] = []): Promise<number> {
-      expect(await runMove([id, "in-progress"], root)).toBe(0);
+      expect(await runMove([id, "in-progress", "--agent", "meto:developer"], root)).toBe(0);
       expect(await runMove([id, "testing"], root)).toBe(0);
       await gate(id, round, "FAIL", "abc1234");
       return runMove([id, "todo", ...extra], root);

@@ -43,9 +43,9 @@ export async function checkProject(root: string): Promise<Finding[]> {
   if (!(await exists(join(root, "ai/slices")))) {
     return [
       {
-        problem: "meto is not set up in this folder.",
+        problem: "meto is not set up in this folder (there is no ai/slices/).",
         means: "nothing here goes through the tester.",
-        fix: `run \`npx meto-cli@${VERSION} init\`.`,
+        fix: `run \`npx meto-cli@${VERSION} init\`. It keeps the files you have.`,
       },
     ];
   }

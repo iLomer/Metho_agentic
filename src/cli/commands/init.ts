@@ -125,7 +125,7 @@ export async function initProject(dir: string, opts: InitOptions, templatesDir =
   const tokens: Record<string, string> = {
     PROJECT_NAME: opts.name,
     TECH_STACK: getStackDescription(opts.stack, opts.customStack),
-    DEFINITION_OF_DONE: getDefinitionOfDone(opts.stack, opts.customStack),
+    DEFINITION_OF_DONE: getDefinitionOfDone(opts.stack, opts.customStack, await detectPackageManager(dir)),
     CODE_GUIDELINES_STACK: getCodeGuidelines(opts.stack, opts.customStack),
   };
   const written: string[] = [];

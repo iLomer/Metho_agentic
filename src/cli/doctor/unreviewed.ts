@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { runGit } from "../git.js";
 import { readSlices } from "../slices/read.js";
 import type { Slice } from "../slices/types.js";
@@ -6,13 +8,30 @@ import type { Finding } from "./finding.js";
 /** How far back commits are read: enough for open slices, quick on a long history. */
 const MAX_COMMITS = "1000";
 
-/** The messages of recent commits that touch something outside ai/; none without git or commits. */
-async function codeCommitMessages(root: string): Promise<string> {
+/** Everything outside ai/. */
+const CODE = [".", ":(exclude)ai"];
+
+interface Commit {
+  sha: string;
+  subject: string;
+}
+
+/** The commits `git log` lists for these arguments; none without git or commits. */
+async function log(root: string, args: string[]): Promise<Commit[]> {
   try {
-    return await runGit(["log", "-n", MAX_COMMITS, "--format=%B", "--", ".", ":(exclude)ai"], root);
+    const out = await runGit(["log", "-n", MAX_COMMITS, "--format=%H %s", ...args], root);
+    return out.split(/\r?\n/).map((line) => ({ sha: line.slice(0, line.indexOf(" ")), subject: line.slice(line.indexOf(" ") + 1) }));
   } catch {
-    return "";
+    return [];
   }
+}
+
+/** Whether a code commit's first line names the slice. Commits up to the one that wrote the slice file only planned it. */
+async function hasCode(root: string, commits: Commit[], slice: Slice): Promise<boolean> {
+  if (!commits.some((c) => names(c.subject, slice.id))) return false;
+  const [written] = await log(root, ["--diff-filter=A", "--", slice.file]);
+  const later = written === undefined ? commits : await log(root, [`${written.sha}..HEAD`, "--", ...CODE]);
+  return later.some((c) => names(c.subject, slice.id));
 }
 
 const names = (text: string, id: string): boolean =>
@@ -22,18 +41,24 @@ const names = (text: string, id: string): boolean =>
 const untouched = (s: Slice): boolean =>
   (s.status === "todo" || s.status === "backlog") && s.commits.length === 0 && s.history.length === 0;
 
+/** Whether an agent handed the slice back (`meto move` leaves these lines), so its commits are explained. */
+async function handedBack(root: string, slice: Slice): Promise<boolean> {
+  return /^(INTERRUPTED|NEEDS RE-SLICING):/m.test(await readFile(join(root, slice.file), "utf8"));
+}
+
 /** Slices that still wait to be built although code commits name them: built by hand, so no tester saw them. */
 export async function checkUnreviewed(root: string): Promise<Finding[]> {
   const waiting = (await readSlices(root)).open.filter(untouched);
   if (waiting.length === 0) return [];
-  const messages = await codeCommitMessages(root);
-  const ids = waiting.map((s) => s.id).filter((id) => names(messages, id));
+  const commits = await log(root, ["--", ...CODE]);
+  const ids: string[] = [];
+  for (const s of waiting) if ((await hasCode(root, commits, s)) && !(await handedBack(root, s))) ids.push(s.id);
   if (ids.length === 0) return [];
   return [
     {
       problem: `Code was committed for slices that still wait to be built: ${ids.join(", ")}.`,
-      means: "they look built by hand, outside /meto:cook, so the tester has not checked that code.",
-      fix: "run `/meto:cook`: it builds what is missing and sends each slice through the tester. If cook does not start, restart Claude Code first: the plugin loads only in a new session.",
+      means: "they may have been built by hand, outside /meto:cook. Then the tester has not checked that code.",
+      fix: "if so, run `/meto:cook` (first `meto move <ID> todo` for one in backlog): it builds what is missing and sends each slice through the tester. If cook does not start, restart Claude Code first: the plugin loads only in a new session.",
     },
   ];
 }

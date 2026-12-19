@@ -2,7 +2,7 @@ import type { TechStack } from "../types.js";
 import { execCommand, scriptCommand, type PackageManager } from "../package-manager.js";
 import { METO_MARKETPLACE, METO_PLUGIN_ID, METO_REPO } from "../plugin-ref.js";
 
-/** Nothing here pushes, deletes, or runs code of the caller's choice: `meto doctor` flags rules that do. */
+/** Named commands only, none that pushes, deletes or runs any package: `meto doctor` flags those. Tests still run what the agents write. */
 const UNIVERSAL_ALLOWS: string[] = [
   "Read",
   "Edit",

@@ -67,7 +67,7 @@ describe("meto doctor", () => {
     await put({ [DOD]: "# DoD\n\n## Gate\n\n## Protected paths\nx\n" });
     expect((await doctor()).out).toContain("no Gate section");
     await rm(join(root, DOD));
-    expect((await doctor()).out).toContain("no Gate section");
+    expect((await doctor()).out).toContain("definition-of-done.md is missing");
   });
 
   it("reports a Gate with no test command", async () => {
@@ -176,27 +176,27 @@ describe("meto doctor", () => {
 
     it("reports a handoff no slice names", async () => {
       await healthy();
-      await put({ "ai/HANDOFF-seo.md": "# Handoff\n", "ai/slices/slice-001.md": slice("ai/specs/other.md") });
+      await put({ "ai/HANDOFF-search.md": "# Handoff\n", "ai/slices/slice-001.md": slice("ai/specs/other.md") });
       const r = await doctor();
       expect(r.code).toBe(1);
-      expect(r.out).toContain("ai/HANDOFF-seo.md");
-      expect(r.out).toContain("/meto:slices ai/HANDOFF-seo.md");
+      expect(r.out).toContain("ai/HANDOFF-search.md");
+      expect(r.out).toContain("/meto:slices ai/HANDOFF-search.md");
     });
 
     it("is quiet once an open or done slice names it", async () => {
       await healthy();
       await put({
-        "ai/HANDOFF-seo.md": "x",
-        "ai/HANDOFF-gsc.md": "x",
-        "ai/slices/slice-001.md": slice("`ai/HANDOFF-seo.md`"),
-        "ai/slices/done/slice-002.md": slice("ai/HANDOFF-gsc.md").replace("slice-001", "slice-002").replace("todo", "done"),
+        "ai/HANDOFF-search.md": "x",
+        "ai/HANDOFF-import.md": "x",
+        "ai/slices/slice-001.md": slice("`ai/HANDOFF-search.md`"),
+        "ai/slices/done/slice-002.md": slice("ai/HANDOFF-import.md").replace("slice-001", "slice-002").replace("todo", "done"),
       });
       expect((await doctor()).out).toContain("no problems found");
     });
 
     it("does not take the session handoff or other files for one", async () => {
       await healthy();
-      await put({ "ai/handoff/current.md": "x", "ai/notes.md": "x", "ai/archive/HANDOFF-old.md": "x" });
+      await put({ "ai/handoff/current.md": "x", "ai/HANDOFF-dir.md/x": "x", "ai/notes.md": "x", "ai/archive/HANDOFF-old.md": "x" });
       expect((await doctor()).code).toBe(0);
     });
   });

@@ -32,6 +32,7 @@ afterEach(async () => {
 describe("checkUnreviewed", () => {
   it("reports a slice still waiting to be built although code commits name it", async () => {
     await slice("A-001", "todo");
+    commit("docs: slices");
     await put("src/a.ts", "x");
     commit("feat: signup form (A-001)");
     const found = await checkUnreviewed(root);
@@ -43,8 +44,9 @@ describe("checkUnreviewed", () => {
   it("reports a backlog slice too, and several in one finding", async () => {
     await slice("A-001", "todo");
     await slice("A-002", "backlog");
+    commit("docs: slices");
     await put("src/a.ts", "x");
-    commit("feat: both\n\nA-001, A-002");
+    commit("feat: both (A-001, A-002)");
     const found = await checkUnreviewed(root);
     expect(found).toHaveLength(1);
     expect(found[0].problem).toContain("A-001, A-002");
@@ -69,6 +71,39 @@ describe("checkUnreviewed", () => {
     await slice("A-003", "todo", "\n## History\n- Round 1: gate FAIL (ai/rubric/A-003-gate-1.md)\n");
     await put("src/a.ts", "x");
     commit("feat: A-001 A-002 A-003");
+    expect(await checkUnreviewed(root)).toEqual([]);
+  });
+
+  it("does not count the commit that wrote the slice file, also when it holds other code", async () => {
+    await slice("A-001", "todo");
+    await put("src/a.ts", "x");
+    commit("fix: a typo; docs: slice A-001, an outline button");
+    expect(await checkUnreviewed(root)).toEqual([]);
+    await put("src/b.ts", "x");
+    commit("feat: the outline button (A-001)");
+    expect(await checkUnreviewed(root)).toHaveLength(1);
+  });
+
+  it("does not count commits from before the slice file existed", async () => {
+    await put("src/a.ts", "x");
+    commit("fix: typo; docs: plan A-001");
+    await slice("A-001", "todo");
+    commit("chore: migrate");
+    expect(await checkUnreviewed(root)).toEqual([]);
+  });
+
+  it("does not count a slice only mentioned in a commit's body", async () => {
+    await slice("A-002", "todo");
+    await put("src/a.ts", "x");
+    commit("feat: form (A-009)\n\nThe e-mail part is left for A-002.");
+    expect(await checkUnreviewed(root)).toEqual([]);
+  });
+
+  it("is quiet for a slice an agent returned", async () => {
+    await slice("A-001", "todo", "\nINTERRUPTED: run stopped\n");
+    await slice("A-002", "backlog", "\nNEEDS RE-SLICING: too big\n");
+    await put("src/a.ts", "x");
+    commit("feat: A-001, A-002");
     expect(await checkUnreviewed(root)).toEqual([]);
   });
 

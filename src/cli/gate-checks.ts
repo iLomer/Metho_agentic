@@ -9,17 +9,19 @@ function sectionLines(md: string, heading: RegExp): string[] {
   const items: string[] = [];
   for (const line of lines.slice(start + 1)) {
     if (line.startsWith("## ")) break;
+    if (line.trim().startsWith("```")) continue;
     const item = line
       .trim()
-      .replace(/^[-*]\s+/, "")
+      .replace(/^([-*]|\d+\.)\s+(\[[ xX]\]\s+)?/, "")
       .replace(/^`(.*)`$/, "$1")
       .trim();
-    if (item !== "") items.push(item);
+    // A `<placeholder>` nobody filled in is not a command.
+    if (item !== "" && !/^<.*>$/.test(item)) items.push(item);
   }
   return items;
 }
 
-/** The lines under `## Gate` in the definition of done, in order (bullets and backticks stripped). */
+/** The lines under `## Gate` in the definition of done, in order (list marks, backticks and code fences stripped). */
 export function parseGateCommands(md: string): string[] {
   return sectionLines(md, /^##\s+Gate\s*$/i);
 }
