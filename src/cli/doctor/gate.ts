@@ -1,6 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { DOD_PATH, parseGateCommands, suggestGateSection } from "../gate-checks.js";
+import { gateFix, readGateCommands } from "../gate-advice.js";
+import { DOD_PATH } from "../gate-checks.js";
 import { readScripts, scriptName } from "../package-scripts.js";
 import type { Finding } from "./finding.js";
 
@@ -8,19 +7,10 @@ const TEST_WORD = /\b(tests?|vitest|jest|pytest|mocha|ava|playwright|cypress|uni
 const ALLOWS_NO_TESTS = /--pass-?with-?no-?tests/i;
 const NPM_PLACEHOLDER = /no test specified/;
 
-async function readDefinitionOfDone(root: string): Promise<string> {
-  try {
-    return await readFile(join(root, DOD_PATH), "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
-    throw error;
-  }
-}
-
 const noGate = async (root: string): Promise<Finding> => ({
   problem: `${DOD_PATH} has no Gate section.`,
   means: "meto has no checks to run, so the tester cannot pass any slice.",
-  fix: `add this to ${DOD_PATH} and commit it on its own (a slice that edits this file fails its gate):\n\n${await suggestGateSection(root)}`,
+  fix: await gateFix(root),
 });
 
 /** What is wrong with one Gate command, given the package script it runs (if any). */
@@ -51,7 +41,7 @@ function checkCommand(command: string, name: string | undefined, script: string 
 
 /** Whether the Gate exists, runs tests, and can fail when there are none. */
 export async function checkGate(root: string): Promise<Finding[]> {
-  const commands = parseGateCommands(await readDefinitionOfDone(root));
+  const commands = await readGateCommands(root);
   if (commands.length === 0) return [await noGate(root)];
 
   const scripts = await readScripts(root);

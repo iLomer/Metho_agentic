@@ -2,6 +2,7 @@ import * as p from "@clack/prompts";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { missingGateNote } from "../gate-advice.js";
 import { runGit } from "../git.js";
 import { isLegacyProject, MIGRATE_HINT } from "../legacy.js";
 import { detectPackageManager } from "../package-manager.js";
@@ -270,5 +271,7 @@ export async function runInit(args: string[], cwd: string, isInteractive: () => 
   }
   if (result.gitProblem !== undefined) process.stderr.write(gitWarning(result.gitProblem));
   process.stdout.write(summary(result));
+  const gateNote = await missingGateNote(dir);
+  if (gateNote !== undefined) process.stdout.write(`\n${gateNote}\n`);
   return 0;
 }

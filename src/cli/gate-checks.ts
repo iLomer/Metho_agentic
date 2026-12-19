@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { runGit } from "./git.js";
 
 export const DOD_PATH = "ai/workflows/definition-of-done.md";
@@ -90,16 +88,4 @@ export async function editedProtected(root: string, commits: string[], patterns:
     }
   }
   return [...hit];
-}
-
-export async function suggestGateSection(root: string): Promise<string> {
-  const names: string[] = [];
-  try {
-    const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { scripts?: Record<string, string> };
-    for (const n of ["typecheck", "lint", "build", "test"]) if (pkg.scripts?.[n] !== undefined) names.push(n);
-  } catch {
-    // no readable package.json: suggest nothing specific
-  }
-  const cmds = names.map((n) => (n === "test" ? "npm test" : `npm run ${n}`));
-  return ["## Gate", ...(cmds.length > 0 ? cmds : ["<one command per line, each exits 0 when the work is good>"])].join("\n");
 }

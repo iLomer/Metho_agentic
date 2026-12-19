@@ -1,4 +1,5 @@
 import * as p from "@clack/prompts";
+import { missingGateNote } from "../gate-advice.js";
 import { applyMigration, MigrationApplyError } from "../migrate/apply.js";
 import { ARCHIVE, planMigration } from "../migrate/plan.js";
 import type { MigrationPlan } from "../migrate/plan.js";
@@ -33,6 +34,26 @@ async function askConfirm(message: string): Promise<boolean> {
   return !p.isCancel(answer) && answer;
 }
 
+async function sayMissingGate(root: string): Promise<void> {
+  const note = await missingGateNote(root);
+  if (note !== undefined) out(`\n${note}`);
+}
+
+/** Applies the plan; when a step fails, says what was done and what was not, and returns false. */
+async function apply(root: string, plan: MigrationPlan): Promise<boolean> {
+  try {
+    await applyMigration(root, plan, out);
+    return true;
+  } catch (error) {
+    if (!(error instanceof MigrationApplyError)) throw error;
+    process.stderr.write(`migrate stopped: ${error.message}\n`);
+    process.stderr.write(`Done (kept as is):\n${error.done.map((d) => `  ${d}`).join("\n") || "  nothing"}\n`);
+    process.stderr.write(`Not done:\n${[error.failed, ...error.notDone].map((d) => `  ${d}`).join("\n")}\n`);
+    process.stderr.write("Fix the cause above and run meto-cli migrate again; finished steps are kept.\n");
+    return false;
+  }
+}
+
 /** `meto-cli migrate [--check] [--yes]` */
 export async function runMigrate(
   args: string[],
@@ -56,7 +77,10 @@ export async function runMigrate(
   }
 
   for (const line of describePlan(plan)) out(line);
-  if (check) return 0;
+  if (check) {
+    await sayMissingGate(cwd);
+    return 0;
+  }
 
   if (!yes) {
     if (!isInteractive()) return fail("migrate needs a terminal to confirm; run with --yes to apply or --check to preview");
@@ -66,16 +90,8 @@ export async function runMigrate(
     if (!(await confirm(message))) return fail("Cancelled. Nothing was changed.");
   }
 
-  try {
-    await applyMigration(cwd, plan, out);
-  } catch (error) {
-    if (!(error instanceof MigrationApplyError)) throw error;
-    process.stderr.write(`migrate stopped: ${error.message}\n`);
-    process.stderr.write(`Done (kept as is):\n${error.done.map((d) => `  ${d}`).join("\n") || "  nothing"}\n`);
-    process.stderr.write(`Not done:\n${[error.failed, ...error.notDone].map((d) => `  ${d}`).join("\n")}\n`);
-    process.stderr.write("Fix the cause above and run meto-cli migrate again; finished steps are kept.\n");
-    return 1;
-  }
+  if (!(await apply(cwd, plan))) return 1;
   out("Migrated.");
+  await sayMissingGate(cwd);
   return 0;
 }
