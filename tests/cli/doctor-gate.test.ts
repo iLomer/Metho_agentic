@@ -37,7 +37,7 @@ describe("a Gate that tests nothing", () => {
     "mvn verify", "./gradlew check", "make check", "make test", "tox", "cargo test", "dotnet test", "node --test", "python -m pytest -q", "uv run pytest",
     "./mvnw -B test", "bundle exec rspec", "yarn vitest run", "pnpm exec jest", "CI=1 npm test", "cd api && go test ./...", "deno test",
   ]) {
-    it(`is not claimed for \`${command}\``, async () => expect(await problems([command])).toBe(""));
+    it(`is not claimed for \`${command}\``, async () => expect(await problems([command], { test: "vitest run" })).toBe(""));
   }
 });
 
@@ -69,4 +69,65 @@ describe("a Gate command that cannot fail", () => {
     expect(await problems(["npm test --if-present"], {})).toContain("skips");
     expect(await problems(["npm test --if-present"], { test: "vitest run" })).toBe("");
   });
+});
+
+const TEST = { test: "vitest run" };
+
+describe("what a Gate command really runs", () => {
+  for (const command of [
+    "cargo check && cargo build", "deno check main.ts", "composer check-platform-reqs", "cargo build --bin test", "npx playwright install", "npm install -D vitest",
+    "docker build -t test .", "mypy tests", "cp .env.test .env", "echo run the test", "mvn verify -DskipTests", "gradle build -x test",
+  ]) {
+    it(`is no test: \`${command}\``, async () => expect(await problems([command])).toContain("runs no tests"));
+  }
+  for (const command of [
+    "npx turbo lint test", "pnpm vitest run", "pnpm jest", "npx turbo run test", "npx react-scripts test", "uv run python -m pytest", "poetry run python -m pytest", ".venv/bin/python -m pytest",
+    ".venv\\Scripts\\python.exe -m pytest", "py -m pytest", "python manage.py test", "php artisan test", "bin/rails test", "bash scripts/test.sh", "(cd app && npm test)",
+    "bun run vitest", "yarn run vitest", "npm exec -- vitest run", "npx nx run-many -t test", "cargo nextest run", "mvn package", "gradle build", "docker compose run web pytest",
+    "yarn workspace web test", 'bash -c "npm run x; pytest"', "./gradlew :app:testDebugUnitTest", "node --test",
+  ]) {
+    it(`is a test, and nothing else is wrong: \`${command}\``, async () => expect(await problems([command], {})).toBe(""));
+  }
+  for (const body of ['echo "no tests" && exit 0', "exit 0", "true", "", "eslint .", "npm run lint", "tsc -p tsconfig.test.json"]) {
+    it(`is judged by the script, not its name: "${body}"`, async () => expect(await problems(["npm test"], { test: body, lint: "eslint ." })).toContain("runs no tests"));
+  }
+  for (const body of ["node scripts/all.js", "./run-everything.sh", "run-s lint test:unit", "npm-run-all test:*", 'concurrently "npm:lint" "npm:test"', "npm run test:unit"]) {
+    it(`gives a test script it can't read the benefit of the doubt: "${body}"`, async () => expect(await problems(["npm test"], { test: body, "test:unit": "vitest run" })).toBe(""));
+  }
+});
+
+describe("a missing script or package.json", () => {
+  for (const command of ["bun run test", "bun run lint", "yarn run typecheck", "yarn lint", "pnpm typecheck", "npm run-script lint", "npm run constructor"]) {
+    it(`is reported: \`${command}\``, async () => expect(await problems([command, "vitest run"], {})).toContain("no such script"));
+  }
+  it("is not claimed for an installed tool, a file or the package manager's own commands", async () => {
+    await mkdir(join(root, "node_modules/.bin"), { recursive: true });
+    await writeFile(join(root, "node_modules/.bin/ng"), "");
+    await writeFile(join(root, "package.json"), JSON.stringify({ scripts: TEST, devDependencies: { typedoc: "1" } }));
+    for (const command of ["yarn run ng build", "yarn typedoc", "yarn tsc --noEmit", "pnpm install", "pnpm audit", "bun run src/check.ts", "bun build ./a.ts", "(cd app && npm run lint)"]) {
+      expect(await problems([command, "npm test"]), command).toBe("");
+    }
+  });
+  it("after a folder change in parentheses is seen again", async () => {
+    expect(await problems(["(cd app && npm run lint) && npm run build", "npm test"], TEST)).toContain("`build`");
+  });
+  it("is reported when there is no package.json, or a broken one", async () => {
+    expect(await problems(["npm test"])).toContain("no package.json");
+    await writeFile(join(root, "package.json"), "{ broken");
+    expect(await problems(["npm test"])).toContain("not valid JSON");
+    expect(await problems(["pytest"])).toBe("");
+  });
+  it("does not break on a script that is not text", async () => {
+    await writeFile(join(root, "package.json"), '{"scripts":{"test":5}}');
+    expect(await problems(["npm test"])).toContain("no such script");
+  });
+});
+
+describe("a Gate command that hides its result", () => {
+  for (const command of ["npm test; exit 0", "npm test; true", "npm test || echo failed", "npm test || true # for now", "(npm test || true)"]) {
+    it(`is reported: \`${command}\``, async () => expect(await problems([command], TEST)).toContain("ignores"));
+  }
+  for (const command of ["npm test -- --passWithNoTests=false", "npm test || exit 1", "npm test || (echo failed && exit 1)", "echo start; npm test"]) {
+    it(`is not claimed: \`${command}\``, async () => expect(await problems([command], TEST)).toBe(""));
+  }
 });

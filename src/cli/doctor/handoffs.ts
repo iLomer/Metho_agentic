@@ -13,10 +13,10 @@ export async function checkHandoffs(root: string): Promise<Finding[]> {
     .sort();
   if (names.length === 0) return [];
   const { open, done } = await readSlices(root);
-  const specs = [...open, ...done].map((s) => s.spec ?? "");
+  const specs = [...open, ...done].map((s) => (s.spec ?? "").replaceAll("\\", "/").toLowerCase());
   return names
     .map((n) => `ai/${n}`)
-    .filter((path) => !specs.some((spec) => spec.includes(path)))
+    .filter((path) => !specs.some((spec) => spec.includes(path.toLowerCase())))
     .map((path) => ({
       problem: `${path} has no slices.`,
       means: "if its work was built straight from the file, no tester checked it.",

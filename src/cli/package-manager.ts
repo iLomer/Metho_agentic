@@ -23,7 +23,8 @@ async function exists(path: string): Promise<boolean> {
 
 /** The folder's own sign of a package manager: package.json's `packageManager`, else its lock file. */
 async function managerIn(dir: string): Promise<PackageManager | undefined> {
-  const field = /^(npm|pnpm|yarn|bun)@/.exec(String((await readPackage(dir))?.packageManager ?? ""))?.[1];
+  const pkg = await readPackage(dir);
+  const field = typeof pkg === "string" ? undefined : /^(npm|pnpm|yarn|bun)@/.exec(pkg.packageManager ?? "")?.[1];
   if (field !== undefined) return field as PackageManager;
   for (const [file, manager] of LOCK_FILES) if (await exists(join(dir, file))) return manager;
   return undefined;

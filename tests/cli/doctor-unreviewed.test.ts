@@ -92,6 +92,26 @@ describe("checkUnreviewed", () => {
     expect(await checkUnreviewed(root)).toEqual([]);
   });
 
+  it("works when the slice file is not in git", async () => {
+    await put(".gitignore", "ai/\n");
+    await put("src/a.ts", "x");
+    await slice("A-001", "todo");
+    commit("feat: form (A-001)");
+    expect(await checkUnreviewed(root)).toHaveLength(1);
+  });
+
+  it("does not count a commit that only changes text files, or one that was reverted", async () => {
+    await slice("A-001", "todo");
+    commit("docs: slices");
+    await put("README.md", "x");
+    commit("docs: how A-001 will work");
+    await put("src/a.ts", "x");
+    commit("feat: form (A-001)");
+    await put("src/a.ts", "y");
+    commit('Revert "feat: form (A-001)"');
+    expect(await checkUnreviewed(root)).toEqual([]);
+  });
+
   it("does not count a slice only mentioned in a commit's body", async () => {
     await slice("A-002", "todo");
     await put("src/a.ts", "x");

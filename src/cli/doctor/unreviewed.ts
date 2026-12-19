@@ -8,19 +8,24 @@ import type { Finding } from "./finding.js";
 /** How far back commits are read: enough for open slices, quick on a long history. */
 const MAX_COMMITS = "1000";
 
-/** Everything outside ai/. */
-const CODE = [".", ":(exclude)ai"];
+/** Everything outside ai/ that is not only text. */
+const CODE = [".", ":(exclude)ai", ":(exclude)*.md"];
 
 interface Commit {
   sha: string;
   subject: string;
 }
 
-/** The commits `git log` lists for these arguments; none without git or commits. */
+/** The commits `git log` lists for these arguments, without reverted ones; none without git or commits. */
 async function log(root: string, args: string[]): Promise<Commit[]> {
   try {
     const out = await runGit(["log", "-n", MAX_COMMITS, "--format=%H %s", ...args], root);
-    return out.split(/\r?\n/).map((line) => ({ sha: line.slice(0, line.indexOf(" ")), subject: line.slice(line.indexOf(" ") + 1) }));
+    const commits = out
+      .split(/\r?\n/)
+      .filter((line) => line.includes(" "))
+      .map((line) => ({ sha: line.slice(0, line.indexOf(" ")), subject: line.slice(line.indexOf(" ") + 1) }));
+    const undone = new Set(commits.flatMap((c) => /^Revert "(.*)"$/.exec(c.subject)?.[1] ?? []));
+    return commits.filter((c) => !undone.has(c.subject) && !c.subject.startsWith('Revert "'));
   } catch {
     return [];
   }
