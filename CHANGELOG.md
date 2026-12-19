@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `/meto:retro` brings at most 3 proposals in plain words, each with what happened, what it means for the owner and one concept. The exact edits are kept in `ai/retros/`. Claude starts it once per finished spec or epic, and the answer can come by message. Only a reply from the owner applies anything.
 - `init` adds narrow permissions: named git commands and the stack's test, lint, type check and build commands. It no longer allows every git, npm script, `npx`, `node`, `python` or `rm` command. Rules a project already has stay; `meto doctor` lists the broad ones.
 - `init` and `migrate` say to restart Claude Code after the plugin install: the plugin loads only in a new session.
-- `init` and `migrate` print the Gate section to paste when the definition of done has none. The suggestion uses the project's package manager (npm, pnpm, yarn or bun; in a monorepo, the one at the top) and has the test command. The Gate `init` writes uses the same one. A Gate in a code fence, a numbered list or a checklist is read too.
+- `init` and `migrate` print the Gate section to paste when the definition of done has none. The suggestion uses the project's package manager (npm, pnpm, yarn or bun; in a monorepo, the one at the top) and has the test command. The Gate `init` writes uses the same one. A Gate in a code fence, a numbered list or a checklist is read too, and `meto gate` skips lines that start with `#`.
 
 ## [2.1.1] - 2026-12-15
 

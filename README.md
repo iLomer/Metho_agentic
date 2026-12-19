@@ -110,7 +110,7 @@ git config meto.slicePrefix <yours>
 
 A slice gets 3 rounds. After a third failure `meto-cli move` sends it to `blocked` for you to decide; a `New budget` entry in its History gives it 3 more.
 
-An existing project adds its `## Gate` section to `ai/workflows/definition-of-done.md` once. If it is missing, `init`, `migrate`, `doctor` and `gate` print the section to paste.
+An existing project adds its `## Gate` section to `ai/workflows/definition-of-done.md` once. If it is missing, `init`, `migrate`, `doctor` and `gate` print the section to paste. Lines in it that start with `#` are not run.
 
 Cook skips `blocked` and `backlog` slices. It stops when nothing is left to build or test, or after 6 rounds by default. The agents commit their own work; cook commits nothing. Every agent returns before cook ends, so nothing is left running.
 
