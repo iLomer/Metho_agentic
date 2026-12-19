@@ -1,0 +1,81 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { checkUnreviewed } from "../../src/cli/doctor/unreviewed.js";
+
+let root: string;
+const git = (...args: string[]): string => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+
+async function put(rel: string, text: string): Promise<void> {
+  await mkdir(dirname(join(root, rel)), { recursive: true });
+  await writeFile(join(root, rel), text);
+}
+const commit = (message: string): void => {
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", message);
+};
+const slice = (id: string, status: string, extra = ""): Promise<void> =>
+  put(`ai/slices/${id}.md`, `# ${id} — T\n**Status:** ${status}\n${extra}`);
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "meto-unrev-"));
+  vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+  git("init", "-q");
+});
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+describe("checkUnreviewed", () => {
+  it("reports a slice still waiting to be built although code commits name it", async () => {
+    await slice("A-001", "todo");
+    await put("src/a.ts", "x");
+    commit("feat: signup form (A-001)");
+    const found = await checkUnreviewed(root);
+    expect(found).toHaveLength(1);
+    expect(found[0].problem).toContain("A-001");
+    expect(found[0].means).toContain("tester");
+  });
+
+  it("reports a backlog slice too, and several in one finding", async () => {
+    await slice("A-001", "todo");
+    await slice("A-002", "backlog");
+    await put("src/a.ts", "x");
+    commit("feat: both\n\nA-001, A-002");
+    const found = await checkUnreviewed(root);
+    expect(found).toHaveLength(1);
+    expect(found[0].problem).toContain("A-001, A-002");
+  });
+
+  it("is quiet when only files under ai/ were committed", async () => {
+    await slice("A-001", "todo");
+    commit("docs: slices A-001");
+    expect(await checkUnreviewed(root)).toEqual([]);
+  });
+
+  it("does not mistake A-0011 for A-001", async () => {
+    await slice("A-001", "todo");
+    await put("src/a.ts", "x");
+    commit("feat: A-0011 and XA-001");
+    expect(await checkUnreviewed(root)).toEqual([]);
+  });
+
+  it("is quiet for slices meto's agents built: in testing, with recorded commits, or back after a failed round", async () => {
+    await slice("A-001", "testing");
+    await slice("A-002", "todo", "\nCommits: abc1234\n");
+    await slice("A-003", "todo", "\n## History\n- Round 1: gate FAIL (ai/rubric/A-003-gate-1.md)\n");
+    await put("src/a.ts", "x");
+    commit("feat: A-001 A-002 A-003");
+    expect(await checkUnreviewed(root)).toEqual([]);
+  });
+
+  it("is quiet without commits and outside git", async () => {
+    await slice("A-001", "todo");
+    expect(await checkUnreviewed(root)).toEqual([]);
+    await rm(join(root, ".git"), { recursive: true, force: true });
+    expect(await checkUnreviewed(root)).toEqual([]);
+  });
+});

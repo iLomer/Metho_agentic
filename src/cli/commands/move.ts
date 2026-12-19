@@ -206,6 +206,14 @@ async function writeSlice(root: string, slice: Slice, change: Change): Promise<s
   return paths;
 }
 
+/** A slice started without naming a meto agent is probably built by hand, where the review is easily skipped. */
+function warnByHand(id: string, agent = ""): void {
+  if (/^meto:(developer|epic)\b/.test(agent)) return;
+  process.stderr.write(
+    `warning: ${id} was not started by a meto agent. Build it with /meto:cook; if cook does not start, restart Claude Code (the plugin loads only in a new session). If you build it by hand, meto:tester must still review it, never the one who built it.\n`,
+  );
+}
+
 /** Moves a slice: checks the rule, writes the file (into done/ for done), commits it with the round files it relied on. */
 export async function runMove(args: string[], cwd: string): Promise<number> {
   const parsed = parseArgs(args);
@@ -238,6 +246,7 @@ export async function runMove(args: string[], cwd: string): Promise<number> {
       return 1;
     }
   }
+  if (change.to === "in-progress") warnByHand(slice.id, parsed.agent);
   const note = change.limitReached ? ` (round limit of ${ROUND_LIMIT} reached)` : "";
   process.stdout.write(`${slice.id}: ${slice.status} -> ${change.to}${note}\n`);
   return 0;

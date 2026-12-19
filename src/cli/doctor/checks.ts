@@ -4,6 +4,7 @@ import { isLegacyProject, VERSION } from "../legacy.js";
 import { checkGate } from "./gate.js";
 import { checkHandoffs } from "./handoffs.js";
 import { checkPermissions } from "./permissions.js";
+import { checkUnreviewed } from "./unreviewed.js";
 import type { Finding } from "./finding.js";
 
 const RUBRIC_PATH = "ai/rubric/tester-rubric.md";
@@ -52,6 +53,7 @@ export async function checkProject(root: string): Promise<Finding[]> {
     ...(await checkGate(root)),
     ...(await checkRubric(root)),
     ...(await checkHandoffs(root)),
+    ...(await checkUnreviewed(root)),
     ...(await checkPermissions(root)),
   ];
 }

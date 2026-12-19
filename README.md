@@ -22,6 +22,8 @@ claude plugin marketplace add iLomer/Metho_agentic
 claude plugin install meto@meto --scope project
 ```
 
+Restart Claude Code after this if it is open: the plugin loads only in a new session.
+
 Then set meto up in the project, once:
 
 ```bash
@@ -43,7 +45,8 @@ This works for a project with no tests too.
 3. Run `npx meto-cli@2.2.0 doctor`. It lists what still keeps the work from being tested, and how to fix each point.
 4. If it says there is no `## Gate` section, paste the one it prints into `ai/workflows/definition-of-done.md`. Keep the test command in it even when the project has no tests yet. Leave out a command that already fails today, and make fixing it its own slice.
 5. Commit this on its own. A slice that edits the definition of done fails its gate, so the Gate has to be there first.
-6. Install the plugin (above), restart Claude Code, and make this the first slice: "Add a test runner and a first test". Pick a function that only calculates something, and take the expected result from the rule it follows, not from what the code returns today.
+6. Install the plugin (above), then restart Claude Code. The plugin loads only in a new session: in the old one `/meto:cook` fails, and building slices by hand instead skips the tester.
+7. Make this the first slice: "Add a test runner and a first test". Pick a function that only calculates something, and take the expected result from the rule it follows, not from what the code returns today.
 
 ## The loop
 
@@ -140,9 +143,9 @@ Run any command with `npx meto-cli@2.2.0 <command>`. Inside Claude Code the plug
 | `meto-cli slice [count] [--prefix P]` | Reserves the next slice IDs (1 to 50, default 1). It checks `ai/slices/`, `ai/slices/done/` and `origin`. `--prefix` saves your prefix to git config. Without one it uses `slice`. |
 | `meto-cli migrate [--check] [--yes]` | Moves a meto 0.x project to 2.0. `--check` only lists the changes. `--yes` applies them without asking. |
 | `meto-cli gate <slice> [--timeout S]` | Runs the Gate commands from `ai/workflows/definition-of-done.md` on the slice's last commit and writes the round's gate file in `ai/rubric/`. `--timeout` is in seconds. |
-| `meto-cli move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]` | Moves a slice to a status and commits its file. It keeps the History, the 3-round limit and the `done/` folder. `in-progress` back to `todo` needs `--reason`. |
+| `meto-cli move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]` | Moves a slice to a status and commits its file. It keeps the History, the 3-round limit and the `done/` folder. `in-progress` back to `todo` needs `--reason`. `in-progress` without a meto agent in `--agent` works, but warns that the slice still needs the tester. |
 | `meto-cli board` | A live board of the slices in the terminal: each card is a rounded box with the slice's number, title, where it is, and one row of gate and review badges per round (green pass, red fail, yellow conditional pass, grey not run yet). Arrows move and `enter` opens a card: a sidebar lists the slice file, its spec and each round's gate and score files with their verdicts (`↑`/`↓` choose one), and the chosen file is drawn readable, a gate or score file with its verdict and Summary first. PgUp/PgDn, `j`/`k` and Home/End scroll it, Esc goes back to the board. `o` opens the selected card's slice file, or in an open card the chosen file, in `$VISUAL`, `$EDITOR` or the system's default app, `b` shows the backlog, `q` quits. It uses 24-bit colour when `COLORTERM` is `truecolor` or `24bit`, and the basic 16 colours otherwise. Inside Herdr `meto-cli board --open` opens it in its own pane, which closes when you quit; anywhere else it opens nothing and prints the folder and the `npx` command that starts the board in another terminal. To see the session's count in Herdr, add `$meto` to `[ui.sidebar.agents] rows` in Herdr's `config.toml`. |
-| `meto-cli doctor` | Says in plain words what keeps the project's work from being tested, and how to fix it: no Gate, a Gate that runs no tests or passes without any, a missing tester rubric, handoffs nobody sliced, and permissions that let agents push, delete or run anything. It writes nothing. It exits 1 when it finds a problem. |
+| `meto-cli doctor` | Says in plain words what keeps the project's work from being tested, and how to fix it: no Gate, a Gate that runs no tests or passes without any, a missing tester rubric, handoffs nobody sliced, code committed for slices that still wait to be built, and permissions that let agents push, delete or run anything. It writes nothing. It exits 1 when it finds a problem. |
 | `meto-cli --help`, `--version` | Shows help, or the installed version. |
 
 ## Upgrading from 0.x

@@ -46,6 +46,11 @@ describe("runMigrate", () => {
     expect(text()).toContain("Migrated.");
   });
 
+  it("says to restart Claude Code after the plugin install", async () => {
+    await runMigrate(["--yes"], root, piped);
+    expect(text()).toContain("Restart Claude Code now");
+  });
+
   it("--check prints the change list and writes nothing", async () => {
     const before = await treeHash(root);
     expect(await runMigrate(["--check"], root, piped)).toBe(0);
