@@ -11,6 +11,7 @@ import { runPolicy } from "./commands/policy.js";
 import { runRead } from "./commands/read.js";
 import { runSlice } from "./commands/slice.js";
 import { runStatus } from "./commands/status.js";
+import { runUsage } from "./commands/usage.js";
 import {
   isLegacyProject,
   LEGACY_COMMANDS,
@@ -22,7 +23,7 @@ import {
 // dist/cli/index.js -> package root is ../../
 const PACKAGE_JSON = new URL("../../package.json", import.meta.url);
 
-const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate", "move", "board", "doctor", "policy", "read"];
+const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate", "move", "board", "doctor", "policy", "read", "usage"];
 
 const HELP = `Usage: meto-cli <command> [options]
 
@@ -41,6 +42,7 @@ Commands:
   policy                       Show the meto settings read from METO_POLICY
   read "<task>" [--file a,b] [--chore C]
                                Hand a reading chore to the policy's reader
+  usage [--month yyyy-mm]      Report a month of local reading
 
 Options:
   --help, -h      Show this help
@@ -84,7 +86,7 @@ async function main(argv: string[]): Promise<number> {
   return runCommand(command, args, root);
 }
 
-function runCommand(command: string, args: string[], root: string): number | Promise<number> {
+async function runCommand(command: string, args: string[], root: string): Promise<number> {
   switch (command) {
     case "init":
       return runInit(args, root);
@@ -106,6 +108,8 @@ function runCommand(command: string, args: string[], root: string): number | Pro
       return runPolicy(args);
     case "read":
       return runRead(args, root, { stdin: process.stdin.isTTY ? undefined : process.stdin });
+    case "usage":
+      return runUsage(args);
   }
 
   if (Object.hasOwn(REMOVED_COMMANDS, command)) {
