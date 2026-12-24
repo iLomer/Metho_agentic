@@ -88,6 +88,11 @@ describe("read-guard without a reader", () => {
 });
 
 describe("read-guard on Read", () => {
+  it("reads a policy file that starts with a byte-order mark", () => {
+    writePolicy(["\uFEFF## meto", "- reader: my-reader {task}", "- reader-min-lines: 5"]);
+    expect(guard(read(file("build.log", 6))).denied).toBe(true);
+  });
+
   it("soft-blocks the first read of a long log and lets the second through", () => {
     const log = file("build.log", 6);
     const first = guard(read(log));

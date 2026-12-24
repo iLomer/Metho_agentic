@@ -34,6 +34,11 @@ async function setPolicy(...lines: string[]): Promise<void> {
 }
 
 describe("meto policy", () => {
+  it("reads a policy file that starts with a byte-order mark", async () => {
+    await setPolicy("\uFEFF## meto", "- reader: my-reader {task}");
+    expect((await readPolicy()).reader).toBe("my-reader {task}");
+  });
+
   it("uses defaults when METO_POLICY is unset", async () => {
     expect(await readPolicy({})).toEqual({ source: null, ...defaults });
     expect(await runPolicy([])).toBe(0);

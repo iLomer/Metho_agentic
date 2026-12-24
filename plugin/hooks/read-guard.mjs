@@ -15,7 +15,7 @@ const STATE_DIR = join(tmpdir(), "meto-read-guard");
 /** The `## meto` section of the policy as key/value pairs, read the way the CLI's readPolicy reads it. */
 function policyEntries(md) {
   const entries = new Map();
-  const lines = md.split(/\r?\n/);
+  const lines = md.replace(/^\uFEFF/, "").split(/\r?\n/);
   const start = lines.findIndex((l) => /^ {0,3}##[ \t]+meto\s*$/i.test(l));
   if (start < 0) return entries;
   for (const line of lines.slice(start + 1)) {
