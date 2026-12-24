@@ -188,4 +188,12 @@ describe("hooks.json", () => {
       { type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/pre-compact.mjs"' },
     ]);
   });
+  it("wires the read guard on Read and Bash", () => {
+    expect(cfg.hooks.PreToolUse).toEqual([
+      {
+        matcher: "Read|Bash",
+        hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/read-guard.mjs"' }],
+      },
+    ]);
+  });
 });
