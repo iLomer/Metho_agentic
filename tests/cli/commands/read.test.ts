@@ -135,7 +135,7 @@ async function claudeOnly(project: string, pattern: string): Promise<void> {
   await writeFile(join(project, "ai", "workflows", "definition-of-done.md"), `## Claude-only paths\n- \`${pattern}\`\n`);
 }
 
-describe("Claude-only files in round 2", () => {
+describe("Claude-only files: case, other projects, folders and chores", () => {
   it.skipIf(process.platform !== "win32")("ignores case on Windows", async () => {
     await claudeOnly(dir, "Notes/Private-?.txt");
     await mkdir(join(dir, "notes"));
@@ -172,7 +172,7 @@ describe("Claude-only files in round 2", () => {
   });
 });
 
-describe("Claude-only files in round 3", () => {
+describe("Claude-only files: dot names, nested projects and unreadable lists", () => {
   it("refuses a Claude-only name that starts with two dots", async () => {
     await claudeOnly(dir, "..secret.txt");
     await writeFile(join(dir, "..secret.txt"), "");

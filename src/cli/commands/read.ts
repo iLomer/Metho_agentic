@@ -62,10 +62,9 @@ function foldersFrom(folder: string): string[] {
 /** Whether `rel`, a path relative to a folder, leaves that folder. A name like `..secret` stays in it. */
 const leaves = (rel: string): boolean => rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith("../") || isAbsolute(rel);
 
-/** Whether `path` is Claude-only in any project folder above it, this project and the ones around it included. */
-async function isClaudeOnly(path: string, root: string): Promise<boolean> {
-  const folders = [...new Set([...foldersFrom(dirname(path)), ...foldersFrom(root)])];
-  for (const folder of folders) {
+/** Whether `path` is Claude-only in a project folder above it, up to the drive root. */
+async function isClaudeOnly(path: string): Promise<boolean> {
+  for (const folder of foldersFrom(dirname(path))) {
     const rel = relative(folder, path);
     if (rel === "" || leaves(rel)) continue;
     const matches = pathMatcher(await claudeOnlyPatterns(folder), IGNORE_CASE);
@@ -74,16 +73,15 @@ async function isClaudeOnly(path: string, root: string): Promise<boolean> {
   return false;
 }
 
-async function checkFiles(files: string[], cwd: string, root: string): Promise<string[] | string> {
-  const canonicalRoot = await realpath(root);
+async function checkFiles(files: string[], cwd: string): Promise<string[] | string> {
   const checked: string[] = [];
   for (const file of files) {
     const path = resolve(cwd, file);
     const label = file.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
     const refused = `${label} is Claude-only; read it yourself.`;
-    if (await isClaudeOnly(path, root)) return refused;
+    if (await isClaudeOnly(path)) return refused;
     const canonical = await realpath(path).catch(() => undefined);
-    if (canonical && (await isClaudeOnly(canonical, canonicalRoot))) return refused;
+    if (canonical && (await isClaudeOnly(canonical))) return refused;
     const info = canonical && (await stat(canonical).catch(() => undefined));
     if (!info) return `${label} not found; do this chore yourself.`;
     if (!info.isFile()) return `${label} is not a file; do this chore yourself.`;
@@ -132,7 +130,7 @@ export async function runRead(args: string[], cwd: string, options: ReadOptions 
   if (!policy.reader) return report("no reader in the policy; read it yourself.");
 
   const root = await findProjectRoot(cwd);
-  const files = await checkFiles(request.files, cwd, root)
+  const files = await checkFiles(request.files, cwd)
     .catch(() => "could not check the project's files; read it yourself.");
   if (typeof files === "string") return report(files);
   const [program, ...readerArgs] = fillReaderTemplate(policy.reader, {
