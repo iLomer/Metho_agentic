@@ -31,6 +31,10 @@ export function parseProtectedPaths(md: string): string[] {
   return sectionLines(md, /^##\s+Protected paths\s*$/i);
 }
 
+export function parseClaudeOnlyPaths(md: string): string[] {
+  return sectionLines(md, /^##\s+Claude-only paths\s*$/i);
+}
+
 function globToRegExp(pattern: string): RegExp {
   let p = pattern.replace(/^\.\//, "");
   if (p.endsWith("/")) p += "**";
@@ -54,6 +58,11 @@ function globToRegExp(pattern: string): RegExp {
   return new RegExp(`^${re}$`);
 }
 
+export function pathMatcher(patterns: string[]): (path: string) => boolean {
+  const matchers = patterns.map(globToRegExp);
+  return (path) => matchers.some((matcher) => matcher.test(path));
+}
+
 /** Files changed outside ai/, from `git status`; empty when git cannot say. */
 export async function uncommittedOutsideAi(root: string): Promise<string[]> {
   let status: string;
@@ -74,7 +83,7 @@ export async function uncommittedOutsideAi(root: string): Promise<string[]> {
 
 /** Protected files (and the definition of done) that the commits edited, moved or deleted; new files do not count. */
 export async function editedProtected(root: string, commits: string[], patterns: string[]): Promise<string[]> {
-  const matchers = [DOD_PATH, ...patterns].map(globToRegExp);
+  const isProtected = pathMatcher([DOD_PATH, ...patterns]);
   const hit = new Set<string>();
   for (const sha of commits) {
     let diff: string;
@@ -86,7 +95,7 @@ export async function editedProtected(root: string, commits: string[], patterns:
     for (const line of diff.split(/\r?\n/)) {
       const [status, ...paths] = line.split("\t");
       if (!status || status.startsWith("A")) continue;
-      for (const p of paths) if (matchers.some((r) => r.test(p))) hit.add(p);
+      for (const p of paths) if (isProtected(p)) hit.add(p);
     }
   }
   return [...hit];

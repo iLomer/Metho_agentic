@@ -8,6 +8,7 @@ import { runGate } from "./commands/gate.js";
 import { runMigrate } from "./commands/migrate.js";
 import { runMove } from "./commands/move.js";
 import { runPolicy } from "./commands/policy.js";
+import { runRead } from "./commands/read.js";
 import { runSlice } from "./commands/slice.js";
 import { runStatus } from "./commands/status.js";
 import {
@@ -21,7 +22,7 @@ import {
 // dist/cli/index.js -> package root is ../../
 const PACKAGE_JSON = new URL("../../package.json", import.meta.url);
 
-const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate", "move", "board", "doctor", "policy"];
+const COMMANDS: readonly string[] = ["init", "status", "slice", "migrate", "gate", "move", "board", "doctor", "policy", "read"];
 
 const HELP = `Usage: meto-cli <command> [options]
 
@@ -38,6 +39,8 @@ Commands:
   board                        Live board of the slices (arrows move, enter opens a card, b backlog, q quits)
   doctor                       Say what is missing for the tester to do its job, and how to fix it
   policy                       Show the meto settings read from METO_POLICY
+  read "<task>" [--file a,b] [--chore C]
+                               Hand a reading chore to the policy's reader
 
 Options:
   --help, -h      Show this help
@@ -78,6 +81,10 @@ async function main(argv: string[]): Promise<number> {
     }
   }
 
+  return runCommand(command, args, root);
+}
+
+function runCommand(command: string, args: string[], root: string): number | Promise<number> {
   switch (command) {
     case "init":
       return runInit(args, root);
@@ -97,6 +104,8 @@ async function main(argv: string[]): Promise<number> {
       return runDoctor(args, root);
     case "policy":
       return runPolicy(args);
+    case "read":
+      return runRead(args, root, { stdin: process.stdin.isTTY ? undefined : process.stdin });
   }
 
   if (Object.hasOwn(REMOVED_COMMANDS, command)) {

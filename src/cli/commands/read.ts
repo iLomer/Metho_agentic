@@ -1,0 +1,119 @@
+import { spawn } from "node:child_process";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { basename, join, relative, resolve, sep } from "node:path";
+import type { Readable } from "node:stream";
+import { DOD_PATH, parseClaudeOnlyPaths, pathMatcher } from "../gate-checks.js";
+import { readPolicy } from "../policy.js";
+import { findProjectRoot } from "../project-root.js";
+import { fillReaderTemplate } from "../reader-template.js";
+
+interface ReadOptions {
+  stdin?: Readable;
+}
+
+const READER_FAILED = "the reader failed; do this chore yourself.";
+
+function report(message: string, code = 2): number {
+  process.stderr.write(`meto read: ${message}\n`);
+  return code;
+}
+
+function parseArgs(args: string[]) {
+  const [task] = args;
+  if (!task) return undefined;
+  const files: string[] = [];
+  let chore = "misc";
+  for (let i = 1; i < args.length; i += 2) {
+    const option = args[i];
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith("--")) return undefined;
+    if (option === "--file") files.push(...value.split(",").filter(Boolean));
+    else if (option === "--chore") chore = value;
+    else return undefined;
+  }
+  return { task, files, chore };
+}
+
+async function claudeOnlyMatcher(root: string) {
+  const md = await readFile(join(root, DOD_PATH), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  });
+  const matches = pathMatcher(parseClaudeOnlyPaths(md));
+  return (base: string, path: string) => matches(relative(base, path).split(sep).join("/"));
+}
+
+async function checkFiles(files: string[], cwd: string, root: string): Promise<string[] | string> {
+  if (files.length === 0) return [];
+  const isClaudeOnly = await claudeOnlyMatcher(root);
+  const canonicalRoot = await realpath(root);
+  const checked: string[] = [];
+  for (const file of files) {
+    const path = resolve(cwd, file);
+    const label = file.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
+    const refused = `${label} is Claude-only in this project; read it yourself.`;
+    if (isClaudeOnly(root, path)) return refused;
+    const canonical = await realpath(path).catch(() => undefined);
+    if (canonical && isClaudeOnly(canonicalRoot, canonical)) return refused;
+    const info = canonical && await stat(canonical).catch(() => undefined);
+    if (!info || !info.isFile()) return `${label} not found.`;
+    checked.push(path);
+  }
+  return checked;
+}
+
+function launchReader(
+  program: string, args: string[], cwd: string, stdin?: Readable,
+): Promise<{ code: number; stderrNeedsNewline: boolean }> {
+  return new Promise((resolve) => {
+    const child = spawn(program, args, { cwd, shell: false, stdio: ["pipe", "pipe", "pipe"] });
+    let stderrNeedsNewline = false;
+    let startFailed = false;
+    child.stdout.pipe(process.stdout, { end: false });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderrNeedsNewline = chunk[chunk.length - 1] !== 10;
+    });
+    child.stderr.pipe(process.stderr, { end: false });
+    // A reader may exit or close its input without consuming the whole stream.
+    child.stdin.on("error", () => stdin?.unpipe(child.stdin));
+    const onInputError = () => child.stdin.destroy();
+    child.on("error", () => {
+      startFailed = true;
+      stdin?.unpipe(child.stdin);
+    });
+    child.on("close", (code) => {
+      stdin?.unpipe(child.stdin);
+      stdin?.off("error", onInputError);
+      resolve({ code: startFailed ? 2 : code ?? 2, stderrNeedsNewline });
+    });
+    if (stdin) {
+      stdin.once("error", onInputError);
+      stdin.pipe(child.stdin);
+    } else {
+      child.stdin.end();
+    }
+  });
+}
+
+export async function runRead(args: string[], cwd: string, options: ReadOptions = {}): Promise<number> {
+  const request = parseArgs(args);
+  if (!request) return report('usage: meto-cli read "<task>" [--file a,b] [--chore C]');
+  const policy = await readPolicy();
+  if (!policy.reader) return report("no reader in the policy; read it yourself.");
+
+  const root = await findProjectRoot(cwd);
+  const files = await checkFiles(request.files, cwd, root)
+    .catch(() => "could not check the project's files; read it yourself.");
+  if (typeof files === "string") return report(files);
+  const [program, ...readerArgs] = fillReaderTemplate(policy.reader, {
+    task: request.task, files: files.join(","), chore: request.chore, project: basename(root),
+  });
+  if (!program) return report(READER_FAILED);
+  const result = await launchReader(program, readerArgs, cwd, options.stdin).catch(() => undefined);
+  if (!result) return report(READER_FAILED);
+  if (result.code !== 0) {
+    if (result.stderrNeedsNewline) process.stderr.write("\n");
+    return report(READER_FAILED, result.code);
+  }
+  return 0;
+}
