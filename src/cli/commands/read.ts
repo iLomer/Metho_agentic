@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Readable } from "node:stream";
 import { DOD_PATH, parseClaudeOnlyPaths, pathMatcher } from "../gate-checks.js";
 import { readPolicy } from "../policy.js";
@@ -34,35 +34,53 @@ function parseArgs(args: string[]) {
     const value = args[i + 1];
     if (value === undefined || value.startsWith("--")) return undefined;
     if (option === "--file") files.push(...value.split(",").filter(Boolean));
-    else if (option === "--chore") chore = value;
+    else if (option === "--chore") chore = value || "misc";
     else return undefined;
   }
   return { task, files, chore, stdin };
 }
 
-async function claudeOnlyMatcher(root: string) {
-  const md = await readFile(join(root, DOD_PATH), "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return "";
+// Windows and macOS file names ignore case, so a Claude-only pattern must too.
+const IGNORE_CASE = process.platform === "win32" || process.platform === "darwin";
+
+/** The Claude-only patterns of the project in `folder`, or [] when it has no definition of done. */
+async function claudeOnlyPatterns(folder: string): Promise<string[]> {
+  const md = await readFile(join(folder, DOD_PATH), "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return "";
     throw error;
   });
-  const matches = pathMatcher(parseClaudeOnlyPaths(md));
-  return (base: string, path: string) => matches(relative(base, path).split(sep).join("/"));
+  return parseClaudeOnlyPaths(md);
+}
+
+/** Whether `path` is Claude-only in this project or in any project folder above it. */
+async function isClaudeOnly(path: string, root: string): Promise<boolean> {
+  const folders = [root];
+  for (let dir = dirname(path); !folders.includes(dir); dir = dirname(dir)) {
+    folders.push(dir);
+    if (dirname(dir) === dir) break;
+  }
+  for (const folder of folders) {
+    const rel = relative(folder, path);
+    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) continue;
+    const matches = pathMatcher(await claudeOnlyPatterns(folder), IGNORE_CASE);
+    if (matches(rel.split(sep).join("/"))) return true;
+  }
+  return false;
 }
 
 async function checkFiles(files: string[], cwd: string, root: string): Promise<string[] | string> {
-  if (files.length === 0) return [];
-  const isClaudeOnly = await claudeOnlyMatcher(root);
   const canonicalRoot = await realpath(root);
   const checked: string[] = [];
   for (const file of files) {
     const path = resolve(cwd, file);
     const label = file.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
     const refused = `${label} is Claude-only in this project; read it yourself.`;
-    if (isClaudeOnly(root, path)) return refused;
+    if (await isClaudeOnly(path, root)) return refused;
     const canonical = await realpath(path).catch(() => undefined);
-    if (canonical && isClaudeOnly(canonicalRoot, canonical)) return refused;
-    const info = canonical && await stat(canonical).catch(() => undefined);
-    if (!info || !info.isFile()) return `${label} not found.`;
+    if (canonical && (await isClaudeOnly(canonical, canonicalRoot))) return refused;
+    const info = canonical && (await stat(canonical).catch(() => undefined));
+    if (!info) return `${label} not found; do this chore yourself.`;
+    if (!info.isFile()) return `${label} is not a file; do this chore yourself.`;
     checked.push(path);
   }
   return checked;
@@ -71,7 +89,7 @@ async function checkFiles(files: string[], cwd: string, root: string): Promise<s
 function launchReader(
   program: string, args: string[], cwd: string, stdin?: Readable,
 ): Promise<{ code: number; stderrNeedsNewline: boolean }> {
-  return new Promise((resolve) => {
+  return new Promise((done) => {
     const child = spawn(program, args, { cwd, shell: false, stdio: ["pipe", "pipe", "pipe"] });
     let stderrNeedsNewline = false;
     let startFailed = false;
@@ -90,7 +108,7 @@ function launchReader(
     child.on("close", (code) => {
       stdin?.unpipe(child.stdin);
       stdin?.off("error", onInputError);
-      resolve({ code: startFailed ? 2 : code ?? 2, stderrNeedsNewline });
+      done({ code: startFailed ? 2 : code ?? 2, stderrNeedsNewline });
     });
     if (stdin) {
       stdin.once("error", onInputError);

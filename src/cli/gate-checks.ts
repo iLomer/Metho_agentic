@@ -35,7 +35,7 @@ export function parseClaudeOnlyPaths(md: string): string[] {
   return sectionLines(md, /^##\s+Claude-only paths\s*$/i);
 }
 
-function globToRegExp(pattern: string): RegExp {
+function globToRegExp(pattern: string, ignoreCase = false): RegExp {
   let p = pattern.replace(/^\.\//, "");
   if (p.endsWith("/")) p += "**";
   let re = "";
@@ -55,11 +55,11 @@ function globToRegExp(pattern: string): RegExp {
       re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
     }
   }
-  return new RegExp(`^${re}$`);
+  return new RegExp(`^${re}$`, ignoreCase ? "i" : "");
 }
 
-export function pathMatcher(patterns: string[]): (path: string) => boolean {
-  const matchers = patterns.map(globToRegExp);
+export function pathMatcher(patterns: string[], ignoreCase = false): (path: string) => boolean {
+  const matchers = patterns.map((p) => globToRegExp(p, ignoreCase));
   return (path) => matchers.some((matcher) => matcher.test(path));
 }
 

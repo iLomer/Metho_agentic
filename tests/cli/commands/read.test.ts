@@ -112,7 +112,7 @@ describe("meto read", () => {
     await setReader("{task} {files}");
     expect(await runRead(["summarize", "--file", "missing.txt"], dir, {})).toBe(2);
     expect(stdout).toBe("");
-    expect(stderr).toBe("meto read: missing.txt not found.\n");
+    expect(stderr).toBe("meto read: missing.txt not found; do this chore yourself.\n");
   });
 
   it("reports a reader that cannot start", async () => {
@@ -127,5 +127,47 @@ describe("meto read", () => {
     expect(await runRead(["summarize"], dir, {})).toBe(17);
     expect(JSON.parse(stdout)).toEqual({ args: ["summarize"], stdin: "" });
     expect(stderr).toBe("fake reader diagnostic\n" + readerFailed);
+  });
+});
+
+async function claudeOnly(project: string, pattern: string): Promise<void> {
+  await mkdir(join(project, "ai", "workflows"), { recursive: true });
+  await writeFile(join(project, "ai", "workflows", "definition-of-done.md"), `## Claude-only paths\n- \`${pattern}\`\n`);
+}
+
+describe("Claude-only files in round 2", () => {
+  it.skipIf(process.platform !== "win32")("ignores case on Windows", async () => {
+    await claudeOnly(dir, "Notes/Private-?.txt");
+    await mkdir(join(dir, "notes"));
+    await writeFile(join(dir, "notes", "private-1.txt"), "");
+    await setReader("{task} {files}");
+    expect(await runRead(["summarize", "--file", "notes/private-1.txt"], dir, {})).toBe(2);
+    expect(stdout).toBe("");
+  });
+
+  it("checks the Claude-only list of the project a file belongs to", async () => {
+    const other = join(dir, "other");
+    await claudeOnly(other, "tax/**");
+    await mkdir(join(other, "tax"), { recursive: true });
+    await writeFile(join(other, "tax", "rates.ts"), "");
+    const here = join(dir, "here");
+    await mkdir(join(here, "ai", "slices"), { recursive: true });
+    await setReader("{task} {files}");
+    expect(await runRead(["summarize", "--file", join(other, "tax", "rates.ts")], here, {})).toBe(2);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("is Claude-only");
+  });
+
+  it("says a folder is not a file", async () => {
+    await mkdir(join(dir, "folder"));
+    await setReader("{task} {files}");
+    expect(await runRead(["summarize", "--file", "folder"], dir, {})).toBe(2);
+    expect(stderr).toBe("meto read: folder is not a file; do this chore yourself.\n");
+  });
+
+  it("uses the default chore for an empty one", async () => {
+    await setReader("{task} {chore}");
+    expect(await runRead(["summarize", "--chore", ""], dir, {})).toBe(0);
+    expect(JSON.parse(stdout).args).toEqual(["summarize", "misc"]);
   });
 });
