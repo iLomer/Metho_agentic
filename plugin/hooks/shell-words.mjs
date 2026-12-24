@@ -9,8 +9,11 @@
  * `piped` when its output goes into the next command, `redirected` when it goes to a file.
  * `2>`, `2>&1` and `>&2` don't count as redirecting the output away from the screen.
  */
-export function simpleCommands(cmd) {
-  const s = { out: [], cur: newCommand(), word: null };
+export function simpleCommands(command) {
+  // A here-doc body is text, even inside "$(cat <<'EOF' ...)": read only what comes before it.
+  const at = command.search(/(?<!<)<<(?!<)/);
+  const cmd = at < 0 ? command : command.slice(0, at);
+  const s = { out: [], cur: newCommand(), word: null, groups: [] };
   for (let i = 0; i < cmd.length; i++) {
     const next = step(cmd, i, s);
     if (next < 0) break;
@@ -29,11 +32,45 @@ function endWord(s) {
   s.word = null;
 }
 
+const OPENERS = /^(if|for|while|until|case|\{)$/;
+const CLOSERS = /^(fi|done|esac|\})$/;
+
 function endCommand(s, piped) {
   endWord(s);
   if (piped) s.cur.piped = true;
+  const first = s.cur.words[0] ?? "";
+  if (OPENERS.test(first)) s.groups.push(s.out.length);
   if (s.cur.words.length > 0 || s.cur.redirected) s.out.push(s.cur);
+  if (CLOSERS.test(first) && s.groups.length > 0) closeGroup(s, s.cur.piped || s.cur.redirected);
   s.cur = newCommand();
+}
+
+/** A group whose output is piped or sent to a file: none of its commands shows a file whole. */
+function closeGroup(s, away) {
+  const start = s.groups.pop();
+  if (away) for (const c of s.out.slice(start)) c.redirected = true;
+}
+
+/** `$(...)` or a backquoted command is part of the word it stands in. */
+function substitution(cmd, i, s) {
+  const close = cmd[i] === "`" ? "`" : ")";
+  let depth = 0;
+  let j = cmd[i] === "`" ? i + 1 : i + 2;
+  for (; j < cmd.length; j++) {
+    if (close === ")" && cmd[j] === "(") depth++;
+    else if (cmd[j] === close && depth-- === 0) break;
+  }
+  append(s, cmd.slice(i, j + 1));
+  return j;
+}
+
+/** A `)` ends a ( ... ) group; a pipe or redirect after it applies to the whole group. */
+function closeParen(cmd, i, s) {
+  endCommand(s, false);
+  if (s.groups.length === 0) return i;
+  const after = cmd.slice(i + 1).trimStart();
+  closeGroup(s, (after.startsWith("|") && !after.startsWith("||")) || after.startsWith(">"));
+  return i;
 }
 
 const append = (s, text) => (s.word = (s.word ?? "") + text);
@@ -51,10 +88,16 @@ function step(cmd, i, s) {
     const nl = cmd.indexOf("\n", i);
     return nl < 0 ? cmd.length : nl - 1;
   }
-  if (c === "<" && cmd[i + 1] === "<" && cmd[i + 2] !== "<") return -1;
+  if ((c === "$" && cmd[i + 1] === "(") || c === "`") return substitution(cmd, i, s);
   if (c === "@" && s.word === null && /^["'][ \t]*\r?\n/.test(cmd.slice(i + 1, i + 5))) return -1;
   if (c === " " || c === "\t" || c === "\r") return endWord(s), i;
-  if (c === "\n" || c === ";" || c === ")" || (c === "(" && s.word === null)) return endCommand(s, false), i;
+  if (c === "(" && s.word === null) {
+    endCommand(s, false);
+    s.groups.push(s.out.length);
+    return i;
+  }
+  if (c === ")") return closeParen(cmd, i, s);
+  if (c === "\n" || c === ";") return endCommand(s, false), i;
   if (c === "&") return ampersand(cmd, i, s);
   if (c === "|") return pipe(cmd, i, s);
   if (c === ">") return redirect(cmd, i, s);
@@ -105,9 +148,10 @@ function redirect(cmd, i, s) {
   const fd = s.word !== null && /^\d$/.test(s.word) ? s.word : null;
   if (fd !== null) s.word = null;
   else endWord(s);
-  const j = cmd[i + 1] === ">" ? i + 1 : i;
-  // >&N copies the output to another stream, which still reaches the screen.
-  if (cmd[j + 1] === "&") return j + 2;
+  let j = cmd[i + 1] === ">" ? i + 1 : i;
+  // >&N copies the output to another stream, which still reaches the screen; >& file saves it.
+  if (cmd[j + 1] === "&" && /[\d-]/.test(cmd[j + 2] ?? "")) return j + 2;
+  if (cmd[j + 1] === "&") j++;
   if (fd !== "2") s.cur.redirected = true;
   return j;
 }

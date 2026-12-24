@@ -51,6 +51,13 @@ describe("commands that print no whole log pass", () => {
     "echo done # ; cat build.log",
     "cat build.log | grep error",
     "gh run view 1 --log | tee ci.log > /dev/null",
+    "gh run view 123 --log >& ci.log",
+    "cat build.log >& /dev/null",
+    "gh run view --log-failed --job=$(cat job.txt) | tail -80",
+    "gh run view --log $(gh run list --limit 1 --json databaseId -q '.[0].databaseId') | tail -50",
+    "(cd . && cat build.log) | tail -20",
+    "if true; then cat build.log; fi | tail -20",
+    'git commit -m "$(cat <<\'EOF\'\nfix: a 27" screen\n\ngh run view 1 --log\ncat build.log\nEOF\n)"',
   ])("%j", (command) => {
     expect(denied(command)).toBe(false);
   });
