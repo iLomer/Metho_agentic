@@ -1,6 +1,9 @@
 import { readPolicy } from "../policy.js";
 import { readUsageReport } from "../usage-report.js";
 
+/** A number with thousands separators. */
+const n = (value: number): string => value.toLocaleString("en-US");
+
 function currentMonth(): string {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -27,20 +30,25 @@ export async function runUsage(args: string[]): Promise<number> {
     return 0;
   }
 
+  if (!policy.readerLog && !policy.readLog && !policy.claudeWeekly) {
+    process.stdout.write("No logs are named in the policy's ## meto section (reader-log, read-log, claude-weekly), so there is nothing to report.\n");
+    return 0;
+  }
   const report = await readUsageReport(policy, month);
   const lines = [`meto usage ${month}`];
   const projects = [...report.projects].sort(([left], [right]) => left.localeCompare(right));
   for (const [name, { calls, chores, input, output, reads }] of projects) {
-    const choreCounts = [...chores].sort(([left], [right]) => left.localeCompare(right))
+    const choreList = [...chores].sort(([left], [right]) => left.localeCompare(right))
       .map(([chore, count]) => `${chore} ${count}`).join(", ");
+    const choreCounts = choreList ? ` (${choreList})` : "";
     const { blocked, "read-after-block": afterBlock, "long-read": other } = reads;
     lines.push(
       name,
-      `  reader: ${calls} calls (${choreCounts}), ${input} tokens read, ${output} tokens answered`,
-      `  Claude's own long reads: ${blocked + afterBlock + other} (blocked ${blocked}, read after a block ${afterBlock}, other ${other})`,
+      `  reader: ${n(calls)} ${calls === 1 ? "call" : "calls"}${choreCounts}, ${n(input)} tokens read, ${n(output)} tokens answered`,
+      `  Claude's own long reads: ${n(blocked + afterBlock + other)} (blocked ${n(blocked)}, read after a block ${n(afterBlock)}, other ${n(other)})`,
     );
   }
-  lines.push(`About ${report.estimate} tokens Claude did not have to read (reader input minus answers; an estimate).`);
+  lines.push(`About ${n(report.estimate)} tokens Claude did not have to read (reader input minus answers; an estimate).`);
   if (report.weekly.length > 0) {
     lines.push("Weekly Claude use:", ...report.weekly);
   } else {

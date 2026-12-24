@@ -68,10 +68,10 @@ it("reports the selected month by project, chore and read kind", async () => {
     "  reader: 3 calls (digest 2, survey 1), 130 tokens read, 30 tokens answered",
     "  Claude's own long reads: 3 (blocked 1, read after a block 1, other 1)",
     "iris",
-    "  reader: 0 calls (), 0 tokens read, 0 tokens answered",
+    "  reader: 0 calls, 0 tokens read, 0 tokens answered",
     "  Claude's own long reads: 1 (blocked 0, read after a block 0, other 1)",
     "zinnia",
-    "  reader: 1 calls (survey 1), 70 tokens read, 10 tokens answered",
+    "  reader: 1 call (survey 1), 70 tokens read, 10 tokens answered",
     "  Claude's own long reads: 0 (blocked 0, read after a block 0, other 0)",
     "About 160 tokens Claude did not have to read (reader input minus answers; an estimate).",
     "Weekly Claude use:",
@@ -90,8 +90,8 @@ it("reports missing files and skips malformed lines in the remaining logs", asyn
   expect(await runUsage(month)).toBe(0);
   expect(stdout).toContain(`read-log: ${join(dir, "reads.jsonl")} not found.\n`);
   expect(stdout).toContain("reader-log: 3 lines could not be read.\n");
-  expect(stdout).toContain("claude-weekly: 1 lines could not be read.\n");
-  expect(stdout).toContain("  reader: 1 calls (survey 1), 0 tokens read, 5 tokens answered\n");
+  expect(stdout).toContain("claude-weekly: 1 line could not be read.\n");
+  expect(stdout).toContain("  reader: 1 call (survey 1), 0 tokens read, 5 tokens answered\n");
   expect(stdout).toContain("About -5 tokens Claude did not have to read (reader input minus answers; an estimate).\n");
   expect(stdout).toContain("Weekly Claude use: none written down for 2026-12.\n");
   expect(stderr).toBe("");
@@ -120,4 +120,54 @@ it.each([
   expect(await runUsage(args)).toBe(1);
   expect(stdout).toBe("");
   expect(stderr).toMatch(/--month.*yyyy-mm/);
+});
+
+async function policyWith(lines: string[]): Promise<void> {
+  const path = join(dir, "policy.md");
+  await writeFile(path, ["## meto", ...lines].join("\n"));
+  vi.stubEnv("METO_POLICY", path);
+}
+
+it("puts both logs in the same month by local time", async () => {
+  vi.stubEnv("TZ", "Europe/Bucharest");
+  await setPolicy();
+  await writeRows("reader.jsonl", [{ ts: "2026-12-01T00:30:00.1234567+02:00", project: "p", chore: "logs", in_tokens: 10, out_tokens: 1 }]);
+  await writeRows("reads.jsonl", [{ ts: "2026-11-30T22:30:00.000Z", project: "p", kind: "blocked", lines: 900 }]);
+  expect(await runUsage(month)).toBe(0);
+  expect(stdout).toContain("  reader: 1 call (logs 1)");
+  expect(stdout).toContain("Claude's own long reads: 1 (blocked 1");
+});
+
+it("reads weekly lines that start with a date and hold a percentage, and skips # lines", async () => {
+  await setPolicy();
+  await writeFile(join(dir, "weekly.txt"), "# weekly Claude use\n2026-12-21 | resets Sun 23:00 | 8% at day 2 | start\n2026-11-30: 40%\n");
+  expect(await runUsage(month)).toBe(0);
+  expect(stdout).toContain("Weekly Claude use:\n2026-12-21: 8%");
+  expect(stdout).not.toContain("could not be read");
+});
+
+it("says when the policy names no logs", async () => {
+  await policyWith([]);
+  expect(await runUsage(month)).toBe(0);
+  expect(stdout).toContain("No logs are named in the policy's ## meto section");
+});
+
+it("notes a log that can't be read and still reports", async () => {
+  await policyWith([`- reader-log: ${dir}`]);
+  expect(await runUsage(month)).toBe(0);
+  expect(stdout).toMatch(/reader-log: .* could not be read/);
+  expect(stderr).toBe("");
+});
+
+it("counts token values that are not whole non-negative numbers as bad lines", async () => {
+  await setPolicy();
+  await writeRows("reader.jsonl", [
+    { ts, project: "p", chore: "logs", in_tokens: "500", out_tokens: 1 },
+    { ts, project: "p", chore: "logs", in_tokens: -5, out_tokens: 1 },
+    { ts, project: "p", chore: "logs", in_tokens: 246000000, out_tokens: 1000 },
+  ]);
+  expect(await runUsage(month)).toBe(0);
+  expect(stdout).toContain("reader-log: 2 lines could not be read.");
+  expect(stdout).toContain("1 call (logs 1), 246,000,000 tokens read, 1,000 tokens answered");
+  expect(stdout).toContain("About 245,999,000 tokens");
 });
