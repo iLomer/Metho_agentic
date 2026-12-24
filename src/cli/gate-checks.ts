@@ -2,13 +2,13 @@ import { runGit } from "./git.js";
 
 export const DOD_PATH = "ai/workflows/definition-of-done.md";
 
-function sectionLines(md: string, heading: RegExp): string[] {
+export function sectionLines(md: string, heading: RegExp, endHeading = /^## /): string[] {
   const lines = md.split(/\r?\n/);
   const start = lines.findIndex((l) => heading.test(l));
   if (start < 0) return [];
   const items: string[] = [];
   for (const line of lines.slice(start + 1)) {
-    if (line.startsWith("## ")) break;
+    if (endHeading.test(line)) break;
     if (line.trim().startsWith("```")) continue;
     const item = line
       .trim()
