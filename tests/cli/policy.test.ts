@@ -1,4 +1,5 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runPolicy } from "../../src/cli/commands/policy.js";
@@ -12,7 +13,7 @@ let stderr: string;
 const defaults = { readerMinLines: 300, notes: [] };
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(process.cwd(), ".policy-test-"));
+  dir = await mkdtemp(join(tmpdir(), "meto-policy-"));
   path = join(dir, "policy.md");
   stdout = "";
   stderr = "";
