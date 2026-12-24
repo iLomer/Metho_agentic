@@ -36,6 +36,23 @@ describe("agents and rubric", () => {
   const SHA = "1fffdf0c54d934d4cde43044cdf7477ec5284dfd";
   const agentText = (n: string) => readFileSync(join(PLUGIN, "agents", `${n}.md`), "utf8");
   const skillText = (n: string) => readFileSync(join(PLUGIN, "skills", n, "SKILL.md"), "utf8");
+
+  it.each(["developer", "epic", "tester"])("%s hands long reading to meto read only when meto policy shows a reader", (name) => {
+    const text = agentText(name);
+    const start = text.indexOf("## Long reading");
+    expect(start).toBeGreaterThan(0);
+    const part = text.slice(start, text.indexOf("\n## ", start + 5));
+    for (const t of ["meto policy", "meto read", "draft", "Claude-only"]) expect(part).toContain(t);
+  });
+
+  it("the tester never rests its verdict on the reader, and builders never use it on a file they edit", () => {
+    expect(agentText("tester")).toMatch(/verdict[^\n]*never on/);
+    for (const n of ["developer", "epic"]) expect(agentText(n)).toMatch(/Never for a file you are about to edit/);
+  });
+
+  it("the cook guide says the main session reads long logs through meto read when a reader is set", () => {
+    expect(skillText("meto-cook-guide")).toMatch(/meto policy[^\n]*reader[^\n]*meto read/);
+  });
   const skillNames = () => readdirSync(join(PLUGIN, "skills"));
   const preloaded = (fm: Record<string, string>) =>
     (/^\[(.*)\]$/.exec(fm.skills ?? "")?.[1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);

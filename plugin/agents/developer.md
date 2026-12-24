@@ -50,6 +50,10 @@ Leaving a slice as `blocked` or `backlog`: never commit work in progress. `meto 
 
 You write source code and config, the slice files you were given, and your memory. Never run `meto slice` and never create a slice file. If a slice's criteria say new slices are needed, list each one in `followUps` and carry on with the slice you have. Never wait for testing, for a failed slice or for a reply: when your slices are worked, return.
 
+## Long reading
+
+Run `meto policy` once when you start. If it shows no `reader:` line, skip this section. If it does: when you need facts from a long input (over its `reader-min-lines`, 300 by default: a log, a long test run, a file you only need to understand), not its exact text, run `meto read "<what you need>" --file <path> --chore <kind>` first, then read only the lines its answer points to. Its answer is a draft: check what you act on against the file. Never for a file you are about to edit. `meto read` refuses the project's Claude-only paths; read those yourself, and do the same when it fails. Your first read of a long log may be stopped with this advice; the same read again goes through.
+
 ## Shell commands
 
 Run one simple command per shell call: no `;`, `&&`, `|`, subshells, `for` loops or heredocs. Write file contents with the Write tool, and check an exit code by reading the command's own result. The project's allow list matches simple commands only, and a compound command is refused.

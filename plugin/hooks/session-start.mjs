@@ -2,6 +2,7 @@
 // Never throws: any error means exit 0 with nothing printed.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { policySettings } from "./policy.mjs";
 
 // Claude Code shows about 2 KB of hook output and hides the rest, so the whole output stays under this.
 const MAX_OUTPUT_BYTES = 1900;
@@ -22,6 +23,18 @@ const PRIMER = [
   "- Agents: meto:developer builds a slice, meto:tester scores it, meto:epic runs an epic.",
   "- Before the session ends, overwrite ai/handoff/current.md for the next session. Only its start is shown here (about 600 bytes): put what matters most first.",
 ];
+
+// Only for a policy with a reader (meto policy shows it); a policy that can't be read adds nothing.
+const READER_LINE =
+  "- Facts from a long file or log: `meto read` first, then read only the lines it names. Its answer is a draft.";
+
+function hasReader() {
+  try {
+    return Boolean(policySettings()?.get("reader"));
+  } catch {
+    return false;
+  }
+}
 
 const bytes = (str) => Buffer.byteLength(str, "utf8");
 
@@ -70,8 +83,9 @@ function readHandoff(file, budget) {
 try {
   const root = process.env.CLAUDE_PROJECT_DIR || process.cwd();
   if (existsSync(join(root, "ai", "slices"))) {
-    const out = [...PRIMER];
-    const base = [...PRIMER, "", HEADER].join("\n") + "\n";
+    const primer = hasReader() ? [...PRIMER, READER_LINE] : PRIMER;
+    const out = [...primer];
+    const base = [...primer, "", HEADER].join("\n") + "\n";
     const handoff = readHandoff(join(root, "ai", "handoff", "current.md"), MAX_OUTPUT_BYTES - bytes(base));
     if (handoff !== null) out.push("", HEADER, handoff);
     process.stdout.write(out.join("\n") + "\n");

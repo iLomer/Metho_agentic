@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { policySettings } from "./policy.mjs";
 import { simpleCommands } from "./shell-words.mjs";
 
 const DEFAULT_MIN_LINES = 300;
@@ -16,35 +17,9 @@ const STATE_DIR = join(tmpdir(), "meto-read-guard");
 // Session state older than this is removed when the guard next writes.
 const STATE_DAYS = 2;
 
-/** The `## meto` section of the policy as key/value pairs, read the way the CLI's readPolicy reads it. */
-function policyEntries(md) {
-  const entries = new Map();
-  const lines = md.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const start = lines.findIndex((l) => /^ {0,3}##[ \t]+meto\s*$/i.test(l));
-  if (start < 0) return entries;
-  for (const line of lines.slice(start + 1)) {
-    if (/^ {0,3}#{1,2}(?:[ \t]|$)/.test(line)) break;
-    if (line.trim().startsWith("```")) continue;
-    const item = line
-      .trim()
-      .replace(/^([-*]|\d+\.)\s+(\[[ xX]\]\s+)?/, "")
-      .replace(/^`(.*)`$/, "$1")
-      .trim();
-    if (item === "" || item.startsWith("#") || /^<.*>$/.test(item)) continue;
-    // As readPolicy: `key: value`, or a bare `key:` with an empty value.
-    const found = item.indexOf(": ");
-    const sep = found < 0 && item.endsWith(":") ? item.length - 1 : found;
-    if (sep < 0) continue;
-    entries.set(item.slice(0, sep).trim().toLowerCase(), item.slice(sep + 1).trim().replace(/^`(.*)`$/, "$1"));
-  }
-  return entries;
-}
-
 function readSettings() {
-  const source = process.env.METO_POLICY;
-  if (!source) return null;
-  const entries = policyEntries(readFileSync(source, "utf8"));
-  if (!entries.get("reader")) return null;
+  const entries = policySettings();
+  if (!entries?.get("reader")) return null;
   const raw = entries.get("reader-min-lines");
   const n = Number(raw);
   const minLines = raw !== undefined && /^\d+$/.test(raw) && Number.isSafeInteger(n) && n > 0 ? n : DEFAULT_MIN_LINES;

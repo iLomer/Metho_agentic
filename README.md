@@ -132,6 +132,34 @@ Each agent keeps notes in `.claude/agent-memory/` (`meto-developer/`, `meto-test
 
 The handoff is `ai/handoff/current.md`. The main session overwrites it before a session ends, and `/meto:pr` and `/meto:retro` write it too. When a session starts, the plugin prints a short primer and the start of the handoff. Claude Code shows only about 2 KB of that, so about 600 bytes of the handoff fit. Put what matters most first; the session is told to read the file for the rest.
 
+## Local reader
+
+meto can hand reading chores (a long log, a test run, a file Claude only needs to understand) to a local model or any other program you choose, so Claude reads the short answer instead of the whole file. It is off unless you turn it on, and nothing in a project changes.
+
+Set `METO_POLICY` to a Markdown file of your own, outside the repository, with a `## meto` section:
+
+```markdown
+## meto
+- reader: my-reader --task {task} [--files {files}] --chore {chore} --project {project}
+- reader-min-lines: 300
+- reader-log: /path/to/reader-usage.jsonl
+- read-log: /path/to/claude-reads.jsonl
+- claude-weekly: /path/to/claude-weekly.txt
+```
+
+- `reader` is the command meto runs, with `{task}`, `{files}` (absolute paths, comma-separated), `{chore}` and `{project}` filled in. A part in `[ ]` is dropped when a placeholder in it is empty. meto starts it with no shell, so each filled-in value stays one argument: name a program, not a shell line (for a script, the interpreter and the script, for example `pwsh -NoProfile -File reader.ps1`).
+- `reader-min-lines` is what counts as long (300 by default).
+- `reader-log` is where your reader logs its calls, one JSON line each: `ts`, `project`, `chore`, `in_tokens`, `out_tokens`. `read-log` is where meto's read guard counts Claude's own long reads (counts only, never content). `claude-weekly` is a text file of your own where each line that starts with a date and holds a percentage is one week of Claude use. All three are optional; they feed `meto-cli usage`.
+
+With a reader set:
+- `meto-cli read "<what you need>" --file a,b --chore logs` runs the reader and prints its answer. Input is passed on only with `--stdin`. When it can't help (no reader, a missing file, the reader fails) it says to do the chore yourself and exits 2.
+- The session start, the agents and the cook guide tell Claude to use it for facts from long input, then read only the lines the answer points to. The answer is a draft: never the tester's verdict, never for a file about to be edited.
+- The read guard stops Claude's first read of a long log in a session with a pointer to `meto read`; the same read again goes through.
+- `meto-cli usage [--month yyyy-mm]` reports the month by project and chore: reader calls and tokens, Claude's own long reads, and your weekly Claude use.
+- `meto-cli policy` shows what meto read from the policy file.
+
+A project can keep files away from the reader. List them in `ai/workflows/definition-of-done.md` under `## Claude-only paths`, one pattern a line (`*`, `**` and `?` work, as under `## Protected paths`). `meto read` refuses them, and files in a project nested inside one that lists them, however the path is spelled.
+
 ## CLI reference
 
 Run any command with `npx meto-cli@2.2.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
@@ -146,6 +174,9 @@ Run any command with `npx meto-cli@2.2.0 <command>`. Inside Claude Code the plug
 | `meto-cli move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]` | Moves a slice to a status and commits its file. It keeps the History, the 3-round limit and the `done/` folder. `in-progress` back to `todo` needs `--reason`. `in-progress` without a meto agent in `--agent` works, but warns that the slice still needs the tester. |
 | `meto-cli board` | A live board of the slices in the terminal: each card is a rounded box with the slice's number, title, where it is, and one row of gate and review badges per round (green pass, red fail, yellow conditional pass, grey not run yet). Arrows move and `enter` opens a card: a sidebar lists the slice file, its spec and each round's gate and score files with their verdicts (`↑`/`↓` choose one), and the chosen file is drawn readable, a gate or score file with its verdict and Summary first. PgUp/PgDn, `j`/`k` and Home/End scroll it, Esc goes back to the board. `o` opens the selected card's slice file, or in an open card the chosen file, in `$VISUAL`, `$EDITOR` or the system's default app, `b` shows the backlog, `q` quits. It uses 24-bit colour when `COLORTERM` is `truecolor` or `24bit`, and the basic 16 colours otherwise. Inside Herdr `meto-cli board --open` opens it in its own pane, which closes when you quit; anywhere else it opens nothing and prints the folder and the `npx` command that starts the board in another terminal. To see the session's count in Herdr, add `$meto` to `[ui.sidebar.agents] rows` in Herdr's `config.toml`. |
 | `meto-cli doctor` | Says in plain words what keeps the project's work from being tested, and how to fix it: no Gate, a Gate that surely runs no tests, hides a failure or passes without any, a missing tester rubric, handoffs nobody sliced, code committed for slices that still wait to be built, and permissions that let agents push, delete or run anything. It reports only what it is sure of, and prints a note when it can't tell whether a command runs the tests: no finding is not a proof. It writes nothing. It exits 1 when it finds a problem. |
+| `meto-cli policy` | Shows the `## meto` settings read from the file `METO_POLICY` names, or says none is set. |
+| `meto-cli read "<task>" [--file a,b] [--chore C] [--stdin]` | Hands a reading chore to the policy's reader and prints its answer, a draft. Refuses the project's Claude-only paths. Exits 2, saying to do the chore yourself, when there is no reader, a file is missing or the reader fails. See Local reader. |
+| `meto-cli usage [--month yyyy-mm]` | Reports a month (the current one by default) of reader calls, Claude's own long reads and weekly Claude use, from the logs the policy names. |
 | `meto-cli --help`, `--version` | Shows help, or the installed version. |
 
 ## Upgrading from 0.x

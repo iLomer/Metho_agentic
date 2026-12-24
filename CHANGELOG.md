@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- A local reader, off unless `METO_POLICY` names a policy file with a `reader` in its `## meto` section. `meto read` hands a reading chore to that reader and prints its answer, a draft, so Claude reads the answer instead of a long log or file. It starts the reader with no shell, passes input only with `--stdin`, and says to do the chore yourself when it can't help.
+- `## Claude-only paths` in the definition of done: files `meto read` never hands to the reader, in that project or any project nested in it, matched without regard to case on Windows and macOS.
+- A read guard: Claude's first read of a long log in a session is stopped with a pointer to `meto read`; the same read again goes through. Long reads are counted in the policy's `read-log`, never their content.
+- `meto usage`: a month of reader calls, tokens, Claude's own long reads and weekly Claude use, by project and chore.
+- `meto policy`: shows the settings meto read from the policy file.
+- With a reader set, the session start, the agents and the cook guide tell Claude when to use `meto read`.
+
 ## [2.2.0] - 2026-12-19
 
 ### Added
