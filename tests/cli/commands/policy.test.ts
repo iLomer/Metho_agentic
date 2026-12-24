@@ -11,6 +11,7 @@ it.each([["--help"], ["policy", "--help"], ["policy", "-h"]].map((args) => ({ ar
     if (run.error) throw run.error;
     expect(run.status).toBe(0);
     expect(run.stdout).toMatch(/^  policy\s+\S/m);
+    if (args.length === 1) for (const c of ["read", "usage"]) expect(run.stdout).toMatch(new RegExp(`^  ${c} `, "m"));
     expect(run.stderr).toBe("");
   },
 );

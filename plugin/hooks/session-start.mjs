@@ -26,7 +26,7 @@ const PRIMER = [
 
 // Only for a policy with a reader (meto policy shows it); a policy that can't be read adds nothing.
 const READER_LINE =
-  "- Facts from a long file or log: `meto read` first, then read only the lines it names. Its answer is a draft.";
+  "- Facts from a long file or log: `meto read` first, then only the lines it names. Its answer is a draft; not for a file you will edit.";
 
 function hasReader() {
   try {

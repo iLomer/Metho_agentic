@@ -13,7 +13,8 @@ describe("README", () => {
     const start = readme.indexOf("## Local reader");
     expect(start).toBeGreaterThan(0);
     const part = readme.slice(start, readme.indexOf("\n## CLI reference", start));
-    for (const t of ["METO_POLICY", "## meto", "reader-min-lines", "read-log", "## Claude-only paths", "--stdin", "no shell", "draft"]) expect(part).toContain(t);
+    for (const t of ["METO_POLICY", "## meto", "reader-min-lines", "read-log", "## Claude-only paths", "--stdin", "no shell", "draft", "the reader's own exit code", "absolute paths", "double quotes"]) expect(part).toContain(t);
+    expect(part).not.toMatch(/reader fails\) it says to do the chore yourself and exits 2/);
   });
   it("CHANGELOG lists meto read under Unreleased", () => {
     const start = changelog.indexOf("## [Unreleased]");

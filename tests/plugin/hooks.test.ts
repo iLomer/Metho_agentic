@@ -67,7 +67,7 @@ describe("session-start", () => {
     expect(run("session-start.mjs").stdout).toMatch(/^- .*last slice of a spec or epic.*meto:retro once/m);
   });
 
-  const READER_LINE = /^- .*`meto read`.*draft/m;
+  const READER_LINE = /^- .*`meto read`.*draft.*not for a file you will edit/m;
 
   function policy(body: string): string {
     const file = join(dir, "policy.md");

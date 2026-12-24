@@ -42,7 +42,7 @@ describe("agents and rubric", () => {
     const start = text.indexOf("## Long reading");
     expect(start).toBeGreaterThan(0);
     const part = text.slice(start, text.indexOf("\n## ", start + 5));
-    for (const t of ["meto policy", "meto read", "draft", "Claude-only"]) expect(part).toContain(t);
+    for (const t of ["meto policy", "meto read", "draft", "Claude-only", "say so"]) expect(part).toContain(t);
   });
 
   it("the tester never rests its verdict on the reader, and builders never use it on a file they edit", () => {

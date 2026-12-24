@@ -59,7 +59,7 @@ When you have no ready slice left, return. Never wait for testing, for a failed 
 
 ## Long reading
 
-Run `meto policy` once when you start. If it shows no `reader:` line, skip this section. If it does: when you need facts from a long input (over its `reader-min-lines`, 300 by default: a log, a long test run, a file you only need to understand), not its exact text, run `meto read "<what you need>" --file <path> --chore <kind>` first, then read only the lines its answer points to. Its answer is a draft: check what you act on against the file. Never for a file you are about to edit. `meto read` refuses the project's Claude-only paths; read those yourself, and do the same when it fails. Your first read of a long log may be stopped with this advice; the same read again goes through.
+Run `meto policy` once when you start. If it shows no `reader:` line, skip this section. If it does: when you need facts from a long input (over its `reader-min-lines`, 300 by default: a log, a long test run, a file you only need to understand), not its exact text, run `meto read "<what you need>" --file <path> --chore <kind>` first, then read only the lines its answer points to. Its answer is a draft: check what you act on against the file. Never for a file you are about to edit. `meto read` refuses the project's Claude-only paths; read those yourself, and do the same when it fails, and say so in your final reply. Your first read of a long log may be stopped with this advice; the same read again goes through.
 
 ## Shell commands
 
