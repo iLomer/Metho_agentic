@@ -92,7 +92,7 @@ describe("meto read", () => {
 
     expect(await runRead(["summarize", "--file", file], dir, {})).toBe(2);
     expect(stdout).toBe("");
-    expect(stderr).toBe(`meto read: ${file} is Claude-only in this project; read it yourself.\n`);
+    expect(stderr).toBe(`meto read: ${file} is Claude-only; read it yourself.\n`);
   });
 
   it("reports an unset policy", async () => {
@@ -169,5 +169,43 @@ describe("Claude-only files in round 2", () => {
     await setReader("{task} {chore}");
     expect(await runRead(["summarize", "--chore", ""], dir, {})).toBe(0);
     expect(JSON.parse(stdout).args).toEqual(["summarize", "misc"]);
+  });
+});
+
+describe("Claude-only files in round 3", () => {
+  it("refuses a Claude-only name that starts with two dots", async () => {
+    await claudeOnly(dir, "..secret.txt");
+    await writeFile(join(dir, "..secret.txt"), "");
+    await setReader("{task} {files}");
+    expect(await runRead(["summarize", "--file", "..secret.txt"], dir, {})).toBe(2);
+    expect(stderr).toBe("meto read: ..secret.txt is Claude-only; read it yourself.\n");
+  });
+
+  it("applies an outer project's list to a file in a nested project", async () => {
+    await claudeOnly(dir, "**/*.key");
+    const inner = join(dir, "inner");
+    await mkdir(join(inner, "ai", "slices"), { recursive: true });
+    await writeFile(join(inner, "x.key"), "");
+    await setReader("{task} {files}");
+    expect(await runRead(["summarize", "--file", "x.key"], inner, {})).toBe(2);
+    expect(stdout).toBe("");
+  });
+
+  it("refuses a Claude-only file reached with ../", async () => {
+    await claudeOnly(dir, "private/**");
+    await mkdir(join(dir, "private"));
+    await mkdir(join(dir, "src"));
+    await writeFile(join(dir, "private", "a.txt"), "");
+    await setReader("{task} {files}");
+    expect(await runRead(["summarize", "--file", "../private/a.txt"], join(dir, "src"), {})).toBe(2);
+    expect(stdout).toBe("");
+  });
+
+  it("refuses everything below a definition of done it can't read", async () => {
+    await mkdir(join(dir, "ai", "workflows", "definition-of-done.md"), { recursive: true });
+    await writeFile(join(dir, "a.txt"), "");
+    await setReader("{task} {files}");
+    expect(await runRead(["summarize", "--file", "a.txt"], dir, {})).toBe(2);
+    expect(stdout).toBe("");
   });
 });

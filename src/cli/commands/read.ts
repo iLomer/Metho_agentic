@@ -52,16 +52,22 @@ async function claudeOnlyPatterns(folder: string): Promise<string[]> {
   return parseClaudeOnlyPaths(md);
 }
 
-/** Whether `path` is Claude-only in this project or in any project folder above it. */
+/** `folder` and every folder above it, up to the drive root. */
+function foldersFrom(folder: string): string[] {
+  const out = [folder];
+  for (let dir = folder; dirname(dir) !== dir; dir = dirname(dir)) out.push(dirname(dir));
+  return out;
+}
+
+/** Whether `rel`, a path relative to a folder, leaves that folder. A name like `..secret` stays in it. */
+const leaves = (rel: string): boolean => rel === ".." || rel.startsWith(`..${sep}`) || rel.startsWith("../") || isAbsolute(rel);
+
+/** Whether `path` is Claude-only in any project folder above it, this project and the ones around it included. */
 async function isClaudeOnly(path: string, root: string): Promise<boolean> {
-  const folders = [root];
-  for (let dir = dirname(path); !folders.includes(dir); dir = dirname(dir)) {
-    folders.push(dir);
-    if (dirname(dir) === dir) break;
-  }
+  const folders = [...new Set([...foldersFrom(dirname(path)), ...foldersFrom(root)])];
   for (const folder of folders) {
     const rel = relative(folder, path);
-    if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) continue;
+    if (rel === "" || leaves(rel)) continue;
     const matches = pathMatcher(await claudeOnlyPatterns(folder), IGNORE_CASE);
     if (matches(rel.split(sep).join("/"))) return true;
   }
@@ -74,7 +80,7 @@ async function checkFiles(files: string[], cwd: string, root: string): Promise<s
   for (const file of files) {
     const path = resolve(cwd, file);
     const label = file.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
-    const refused = `${label} is Claude-only in this project; read it yourself.`;
+    const refused = `${label} is Claude-only; read it yourself.`;
     if (await isClaudeOnly(path, root)) return refused;
     const canonical = await realpath(path).catch(() => undefined);
     if (canonical && (await isClaudeOnly(canonical, canonicalRoot))) return refused;
@@ -130,7 +136,7 @@ export async function runRead(args: string[], cwd: string, options: ReadOptions 
     .catch(() => "could not check the project's files; read it yourself.");
   if (typeof files === "string") return report(files);
   const [program, ...readerArgs] = fillReaderTemplate(policy.reader, {
-    task: request.task, files: files.join(","), chore: request.chore, project: basename(root),
+    task: request.task, files: files.join(","), chore: request.chore, project: basename(root) || root,
   });
   if (!program) return report(READER_FAILED);
   // Input goes to the reader only when asked: Claude's shell gives meto an input that never ends.
