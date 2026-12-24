@@ -180,6 +180,77 @@ describe("read-guard on Bash", () => {
   });
 });
 
+describe("read-guard, round 2", () => {
+  it.each([
+    (p: string) => `cat ${p} > copy.txt`,
+    () => "gh run view 123 --log > ci.log",
+    () => "gh run view 123 --log-failed | Out-File ci.log",
+    () => "gh run view 123 --log | tee ci.log",
+    (p: string) => `Get-Content ${p} | Set-Content copy.txt`,
+    () => 'git commit -m "gh run view --log docs"',
+    () => "echo 'cat build.log'",
+  ])("lets a command through that prints no log (%#)", (cmd) => {
+    const log = file("build.log", 6);
+    expect(guard(bash(cmd(log))).denied).toBe(false);
+    expect(events()).toEqual([]);
+  });
+
+  it.each([
+    (p: string) => `cat -n ${p}`,
+    (p: string) => `cat ${join(dir, "notes.md")} ${p}`,
+    (p: string) => `cd ${dir} && cat build.log`,
+    (p: string) => `Get-Content -Path "${p}" -Encoding utf8`,
+  ])("soft-blocks a whole log with options or other files around it (%#)", (cmd) => {
+    file("notes.md", 2);
+    const log = file("build.log", 6);
+    expect(guard(bash(cmd(log))).denied).toBe(true);
+  });
+
+  it("finds a Git Bash path on Windows", () => {
+    const log = file("build.log", 6);
+    const unix = log.replace(/^([A-Za-z]):/, (_, d: string) => "/" + d.toLowerCase()).replace(/\\/g, "/");
+    expect(guard(bash(`cat "${unix}"`)).denied).toBe(process.platform === "win32" || unix === log);
+  });
+
+  it("counts only the lines a Read with an offset gets", () => {
+    const log = file("build.log", 50);
+    expect(guard(read(log, { offset: 46 })).denied).toBe(false);
+    expect(guard(read(log, { offset: 10, limit: 100 })).denied).toBe(true);
+  });
+
+  it("does not count a binary file", () => {
+    const png = join(dir, "image.png");
+    writeFileSync(png, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0]), Buffer.alloc(100, 10)]));
+    expect(guard(read(png))).toMatchObject({ status: 0, stdout: "" });
+    expect(events()).toEqual([]);
+  });
+
+  it("allows, and remembers nothing, without a session id", () => {
+    const log = file("build.log", 6);
+    const input = { ...read(log), session_id: undefined };
+    rmSync(join(tmpdir(), "meto-read-guard", "none.json"), { force: true });
+    expect(guard(input).denied).toBe(false);
+    expect(existsSync(join(tmpdir(), "meto-read-guard", "none.json"))).toBe(false);
+  });
+
+  it("keeps no file path in its session state", () => {
+    const log = file("build.log", 6);
+    guard(read(log));
+    const state = readFileSync(join(tmpdir(), "meto-read-guard", `${session}.json`), "utf8");
+    expect(state).not.toContain("build.log");
+  });
+
+  it.each([
+    [["## meto", "- reader: r", "- reader:", "- reader-min-lines: 5"]],
+    [["## meto", "- reader: r", "- reader-min-lines: 5", "- reader-min-lines:"]],
+  ])("agrees with readPolicy on a bare key (%#)", async (lines) => {
+    writePolicy(lines);
+    const policy = await readPolicy({ METO_POLICY: policyFile });
+    const blocked = guard(read(file("build.log", 6))).denied;
+    expect(blocked).toBe(Boolean(policy.reader) && policy.readerMinLines < 6);
+  });
+});
+
 describe("read-guard never gets in the way", () => {
   it("allows on bad JSON", () => {
     expect(guard("not json")).toMatchObject({ status: 0, stdout: "" });

@@ -3,14 +3,18 @@
 // stopped with a pointer to `meto read`; the same read again goes through. Long reads of other
 // files are only counted. Counts go to the policy's read-log, never content.
 // Never gets in the way: any error means exit 0 with nothing printed, which allows the call.
-import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { simpleCommands } from "./shell-words.mjs";
 
 const DEFAULT_MIN_LINES = 300;
 // A file this big is long whatever its line count; counting it would slow every read down.
 const MAX_COUNT_BYTES = 64 * 1024 * 1024;
 const STATE_DIR = join(tmpdir(), "meto-read-guard");
+// Session state older than this is removed when the guard next writes.
+const STATE_DAYS = 2;
 
 /** The `## meto` section of the policy as key/value pairs, read the way the CLI's readPolicy reads it. */
 function policyEntries(md) {
@@ -27,7 +31,9 @@ function policyEntries(md) {
       .replace(/^`(.*)`$/, "$1")
       .trim();
     if (item === "" || item.startsWith("#") || /^<.*>$/.test(item)) continue;
-    const sep = item.indexOf(": ");
+    // As readPolicy: `key: value`, or a bare `key:` with an empty value.
+    const found = item.indexOf(": ");
+    const sep = found < 0 && item.endsWith(":") ? item.length - 1 : found;
     if (sep < 0) continue;
     entries.set(item.slice(0, sep).trim().toLowerCase(), item.slice(sep + 1).trim().replace(/^`(.*)`$/, "$1"));
   }
@@ -47,56 +53,105 @@ function readSettings() {
 
 const isLog = (path) => /\.log$/i.test(path) || /(^|[\\/])logs[\\/]/i.test(path);
 
-/** Line count of a file, Infinity when it is too big to count, null when it can't be read. */
+/** Lines of a text file, Infinity when it is too big to count, null when it can't be read or is binary. */
 function lineCount(path) {
   try {
-    const size = statSync(path).size;
-    if (size > MAX_COUNT_BYTES) return Infinity;
+    if (statSync(path).size > MAX_COUNT_BYTES) return Infinity;
     const buf = readFileSync(path);
+    if (buf.subarray(0, 8000).includes(0)) return null;
     let n = 0;
-    for (const b of buf) if (b === 10) n++;
+    for (let at = buf.indexOf(10); at >= 0; at = buf.indexOf(10, at + 1)) n++;
     return buf.length > 0 && buf[buf.length - 1] !== 10 ? n + 1 : n;
   } catch {
     return null;
   }
 }
 
-const PRINT_WHOLE = /(?:^|[;&|(]\s*)(?:cat|type|Get-Content|gc)\s+(?:-(?:Path|LiteralPath)\s+)?("[^"]+"|'[^']+'|[^\s|;&>]+)/i;
-const PARTIAL = /\|\s*(head|tail|Select-Object|select|grep|Select-String|findstr|wc)\b|\s-(Tail|TotalCount|Head|First|Last)\b/i;
-const CI_LOG = /\bgh\s+run\s+view\b.*\s--log(-failed)?\b/;
+/** A path as a shell wrote it, made absolute: quotes are gone already; `~` and Git Bash's /c/ are turned into real paths. */
+function realPath(raw, cwd) {
+  let p = raw.replace(/^~(?=[\\/]|$)/, homedir());
+  if (process.platform === "win32") p = p.replace(/^\/([a-zA-Z])(?=\/|$)/, (_, d) => `${d.toUpperCase()}:`);
+  return isAbsolute(p) ? p : resolve(cwd, p);
+}
+
+const PRINTERS = /^(cat|type|get-content|gc)$/i;
+// Get-Content options that read part of a file, and those that take a value.
+const PARTIAL_OPTIONS = /^-(tail|totalcount|head|first|last)$/i;
+const VALUE_OPTIONS = /^-(encoding|delimiter|readcount|stream)$/i;
+
+/** The files a printing command shows whole, or [] when it shows part of them. */
+function printedFiles(words) {
+  const files = [];
+  for (let i = 1; i < words.length; i++) {
+    const w = words[i];
+    if (PARTIAL_OPTIONS.test(w)) return [];
+    if (VALUE_OPTIONS.test(w)) i++;
+    else if (!w.startsWith("-")) files.push(w);
+  }
+  return files;
+}
+
+/** What a Bash command would print whole: the first long log, a CI log, or null. */
+function bashTarget(command, cwd) {
+  let dir = cwd;
+  for (const c of simpleCommands(command)) {
+    const [name = "", ...rest] = c.words;
+    if (/^(cd|set-location|sl|pushd)$/i.test(name) && rest.length > 0) {
+      dir = realPath(rest[rest.length - 1], dir);
+      continue;
+    }
+    if (c.piped || c.redirected) continue;
+    if (name === "gh" && rest[0] === "run" && rest[1] === "view" && rest.some((w) => /^--log(-failed)?$/.test(w))) {
+      return { key: c.words.join(" "), lines: Infinity, log: true };
+    }
+    if (!PRINTERS.test(name)) continue;
+    for (const raw of printedFiles(c.words).filter(isLog)) {
+      const path = realPath(raw, dir);
+      const lines = lineCount(path);
+      if (lines !== null) return { key: path, lines, log: true };
+    }
+  }
+  return null;
+}
 
 /** What a tool call would read whole: { key, lines, log } or null. */
 function target(input, cwd) {
   const tool = input.tool_input ?? {};
-  if (input.tool_name === "Read" && typeof tool.file_path === "string") {
-    const lines = lineCount(tool.file_path);
-    if (lines === null) return null;
-    if (typeof tool.limit === "number" && tool.limit > 0) return { key: tool.file_path, lines: Math.min(lines, tool.limit), log: isLog(tool.file_path) };
-    return { key: tool.file_path, lines, log: isLog(tool.file_path) };
-  }
-  if (input.tool_name !== "Bash" || typeof tool.command !== "string") return null;
-  const cmd = tool.command;
-  if (CI_LOG.test(cmd) && !PARTIAL.test(cmd)) return { key: cmd.trim(), lines: Infinity, log: true };
-  const m = PRINT_WHOLE.exec(cmd);
-  if (!m || PARTIAL.test(cmd)) return null;
-  const raw = m[1].replace(/^["']|["']$/g, "");
-  if (!isLog(raw)) return null;
-  const path = isAbsolute(raw) ? raw : resolve(cwd, raw);
-  const lines = lineCount(path);
-  return lines === null ? null : { key: path, lines, log: true };
+  if (input.tool_name === "Bash" && typeof tool.command === "string") return bashTarget(tool.command, cwd);
+  if (input.tool_name !== "Read" || typeof tool.file_path !== "string") return null;
+  const total = lineCount(tool.file_path);
+  if (total === null) return null;
+  const from = typeof tool.offset === "number" && tool.offset > 1 ? tool.offset - 1 : 0;
+  const limit = typeof tool.limit === "number" && tool.limit > 0 ? tool.limit : Infinity;
+  return { key: tool.file_path, lines: Math.min(Math.max(total - from, 0), limit), log: isLog(tool.file_path) };
 }
 
+function prune() {
+  const old = Date.now() - STATE_DAYS * 24 * 3600 * 1000;
+  for (const name of readdirSync(STATE_DIR)) {
+    const file = join(STATE_DIR, name);
+    if (statSync(file).mtimeMs < old) rmSync(file, { force: true });
+  }
+}
+
+/** Whether this session was stopped on this read before; remembers it if not. Keeps hashes, not paths. */
 function seenBefore(session, key) {
-  const file = join(STATE_DIR, `${String(session).replace(/[^\w.-]/g, "_")}.json`);
+  const file = join(STATE_DIR, `${session.replace(/[^\w.-]/g, "_")}.json`);
+  const hash = createHash("sha256").update(key).digest("hex").slice(0, 16);
   let seen = [];
   try {
     seen = JSON.parse(readFileSync(file, "utf8"));
   } catch {
     seen = [];
   }
-  if (seen.includes(key)) return true;
+  if (seen.includes(hash)) return true;
   mkdirSync(STATE_DIR, { recursive: true });
-  writeFileSync(file, JSON.stringify([...seen, key]));
+  try {
+    prune();
+  } catch {
+    // An old file that can't be removed doesn't matter.
+  }
+  writeFileSync(file, JSON.stringify([...seen, hash]));
   return false;
 }
 
@@ -126,7 +181,8 @@ function main() {
   if (!t || !(t.lines > settings.minLines)) return;
   const project = basename(process.env.CLAUDE_PROJECT_DIR || cwd);
   if (!t.log) return count(settings.readLog, project, "long-read", t.lines);
-  if (seenBefore(input.session_id ?? "none", t.key)) return count(settings.readLog, project, "read-after-block", t.lines);
+  if (typeof input.session_id !== "string" || input.session_id === "") return count(settings.readLog, project, "long-read", t.lines);
+  if (seenBefore(input.session_id, t.key)) return count(settings.readLog, project, "read-after-block", t.lines);
   count(settings.readLog, project, "blocked", t.lines);
   deny(t.lines);
 }
