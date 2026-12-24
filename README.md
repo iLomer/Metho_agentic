@@ -27,7 +27,7 @@ Restart Claude Code after this if it is open: the plugin loads only in a new ses
 Then set meto up in the project, once:
 
 ```bash
-npx meto-cli@2.2.0 init
+npx meto-cli@2.3.0 init
 ```
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
@@ -41,8 +41,8 @@ Then open Claude Code in the folder and describe the work you want done.
 This works for a project with no tests too.
 
 1. Make a branch. If the project has meto 0.x (an `ai/tasks/` folder), run `migrate` first: see [Upgrading from 0.x](#upgrading-from-0x).
-2. Run `npx meto-cli@2.2.0 init`. It adds what is missing and keeps every file you have.
-3. Run `npx meto-cli@2.2.0 doctor`. It lists what still keeps the work from being tested, and how to fix each point.
+2. Run `npx meto-cli@2.3.0 init`. It adds what is missing and keeps every file you have.
+3. Run `npx meto-cli@2.3.0 doctor`. It lists what still keeps the work from being tested, and how to fix each point.
 4. If it says there is no `## Gate` section, paste the one it prints into `ai/workflows/definition-of-done.md`. Keep the test command in it even when the project has no tests yet. Leave out a command that already fails today, and make fixing it its own slice.
 5. Commit this on its own. A slice that edits the definition of done fails its gate, so the Gate has to be there first.
 6. Install the plugin (above), then restart Claude Code. The plugin loads only in a new session: in the old one `/meto:cook` fails, and building slices by hand instead skips the tester.
@@ -162,7 +162,7 @@ A project can keep files away from the reader. List them in `ai/workflows/defini
 
 ## CLI reference
 
-Run any command with `npx meto-cli@2.2.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
+Run any command with `npx meto-cli@2.3.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
 
 | Command | What it does |
 |---|---|
@@ -186,13 +186,13 @@ Run `migrate` before or after the plugin install commands; the order does not ma
 First look at what would change. This writes nothing:
 
 ```bash
-npx meto-cli@2.2.0 migrate --check
+npx meto-cli@2.3.0 migrate --check
 ```
 
 Then run it. It lists the changes again and asks before it applies them:
 
 ```bash
-npx meto-cli@2.2.0 migrate
+npx meto-cli@2.3.0 migrate
 ```
 
 What happens:

@@ -16,8 +16,8 @@ describe("README", () => {
     for (const t of ["METO_POLICY", "## meto", "reader-min-lines", "read-log", "## Claude-only paths", "--stdin", "no shell", "draft", "the reader's own exit code", "absolute paths", "double quotes"]) expect(part).toContain(t);
     expect(part).not.toMatch(/reader fails\) it says to do the chore yourself and exits 2/);
   });
-  it("CHANGELOG lists meto read under Unreleased", () => {
-    const start = changelog.indexOf("## [Unreleased]");
+  it("CHANGELOG lists meto read under 2.3.0", () => {
+    const start = changelog.indexOf("## [2.3.0]");
     expect(start).toBeGreaterThan(0);
     expect(changelog.slice(start, changelog.indexOf("\n## [", start + 5))).toContain("meto read");
   });
