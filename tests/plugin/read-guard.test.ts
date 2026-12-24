@@ -34,7 +34,8 @@ function file(name: string, lines: number): string {
   const path = join(dir, name);
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, Array.from({ length: lines }, (_, i) => `line ${i + 1}`).join("\n") + "\n");
-  return path;
+  // Forward slashes: in bash an unquoted backslash is an escape.
+  return path.replace(/\\/g, "/");
 }
 
 function guard(input: unknown, env: Record<string, string | undefined> = { METO_POLICY: policyFile }) {
@@ -185,7 +186,6 @@ describe("read-guard, round 2", () => {
     (p: string) => `cat ${p} > copy.txt`,
     () => "gh run view 123 --log > ci.log",
     () => "gh run view 123 --log-failed | Out-File ci.log",
-    () => "gh run view 123 --log | tee ci.log",
     (p: string) => `Get-Content ${p} | Set-Content copy.txt`,
     () => 'git commit -m "gh run view --log docs"',
     () => "echo 'cat build.log'",
@@ -197,8 +197,8 @@ describe("read-guard, round 2", () => {
 
   it.each([
     (p: string) => `cat -n ${p}`,
-    (p: string) => `cat ${join(dir, "notes.md")} ${p}`,
-    (p: string) => `cd ${dir} && cat build.log`,
+    (p: string) => `cat ${p.replace("build.log", "notes.md")} ${p}`,
+    (p: string) => `cd ${p.replace("/build.log", "")} && cat build.log`,
     (p: string) => `Get-Content -Path "${p}" -Encoding utf8`,
   ])("soft-blocks a whole log with options or other files around it (%#)", (cmd) => {
     file("notes.md", 2);

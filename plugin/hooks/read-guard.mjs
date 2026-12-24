@@ -53,15 +53,22 @@ function readSettings() {
 
 const isLog = (path) => /\.log$/i.test(path) || /(^|[\\/])logs[\\/]/i.test(path);
 
+function linesIn(text) {
+  let n = 0;
+  for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) n++;
+  return text.length > 0 && !text.endsWith("\n") ? n + 1 : n;
+}
+
 /** Lines of a text file, Infinity when it is too big to count, null when it can't be read or is binary. */
 function lineCount(path) {
   try {
     if (statSync(path).size > MAX_COUNT_BYTES) return Infinity;
     const buf = readFileSync(path);
+    // UTF-16, as Windows PowerShell 5 writes with >, starts with a byte-order mark.
+    if (buf[0] === 0xff && buf[1] === 0xfe) return linesIn(Buffer.from(buf.subarray(2)).toString("utf16le"));
+    if (buf[0] === 0xfe && buf[1] === 0xff) return linesIn(Buffer.from(buf.subarray(2)).swap16().toString("utf16le"));
     if (buf.subarray(0, 8000).includes(0)) return null;
-    let n = 0;
-    for (let at = buf.indexOf(10); at >= 0; at = buf.indexOf(10, at + 1)) n++;
-    return buf.length > 0 && buf[buf.length - 1] !== 10 ? n + 1 : n;
+    return linesIn(buf.toString("latin1"));
   } catch {
     return null;
   }
@@ -91,33 +98,56 @@ function printedFiles(words) {
   return files;
 }
 
-/** What a Bash command would print whole: the first long log, a CI log, or null. */
-function bashTarget(command, cwd) {
+const KEYWORDS = /^(then|do|else|elif|if|while|until|!|time|exec|command|nohup)$/;
+// Commands that pass what they get on to the screen, unless sent to a file.
+const SHOWN_ON = /^(tee|cat|more|less|out-host|out-string|out-default)$/i;
+
+/** A command's words without leading variable settings and shell keywords. */
+function commandWords(words) {
+  let i = 0;
+  while (i < words.length && (KEYWORDS.test(words[i]) || /^[A-Za-z_]\w*=/.test(words[i]))) i++;
+  return words.slice(i);
+}
+
+const isCiLog = (words) =>
+  words[0] === "gh" && words.indexOf("run") > 0 && words[words.indexOf("run") + 1] === "view" && words.some((w) => /^--log(-failed)?$/.test(w));
+
+/** Whether the output of the piped command at `k` still reaches the screen whole. */
+function shownAfterPipe(cmds, k) {
+  for (let j = k + 1; j < cmds.length; j++) {
+    if (!SHOWN_ON.test(commandWords(cmds[j].words)[0] ?? "") || cmds[j].redirected) return false;
+    if (!cmds[j].piped) return true;
+  }
+  return false;
+}
+
+/** What a Bash command would print whole: the first log longer than `minLines`, a CI log, or null. */
+function bashTarget(command, cwd, minLines) {
   let dir = cwd;
-  for (const c of simpleCommands(command)) {
-    const [name = "", ...rest] = c.words;
-    if (/^(cd|set-location|sl|pushd)$/i.test(name) && rest.length > 0) {
-      dir = realPath(rest[rest.length - 1], dir);
+  const cmds = simpleCommands(command);
+  for (let k = 0; k < cmds.length; k++) {
+    const words = commandWords(cmds[k].words);
+    const name = words[0] ?? "";
+    if (/^(cd|set-location|sl|pushd)$/i.test(name) && words.length > 1) {
+      dir = realPath(words[words.length - 1], dir);
       continue;
     }
-    if (c.piped || c.redirected) continue;
-    if (name === "gh" && rest[0] === "run" && rest[1] === "view" && rest.some((w) => /^--log(-failed)?$/.test(w))) {
-      return { key: c.words.join(" "), lines: Infinity, log: true };
-    }
+    if (cmds[k].redirected || (cmds[k].piped && !shownAfterPipe(cmds, k))) continue;
+    if (isCiLog(words)) return { key: words.join(" "), lines: Infinity, log: true };
     if (!PRINTERS.test(name)) continue;
-    for (const raw of printedFiles(c.words).filter(isLog)) {
+    for (const raw of printedFiles(words).filter(isLog)) {
       const path = realPath(raw, dir);
       const lines = lineCount(path);
-      if (lines !== null) return { key: path, lines, log: true };
+      if (lines !== null && lines > minLines) return { key: path, lines, log: true };
     }
   }
   return null;
 }
 
 /** What a tool call would read whole: { key, lines, log } or null. */
-function target(input, cwd) {
+function target(input, cwd, minLines) {
   const tool = input.tool_input ?? {};
-  if (input.tool_name === "Bash" && typeof tool.command === "string") return bashTarget(tool.command, cwd);
+  if (input.tool_name === "Bash" && typeof tool.command === "string") return bashTarget(tool.command, cwd, minLines);
   if (input.tool_name !== "Read" || typeof tool.file_path !== "string") return null;
   const total = lineCount(tool.file_path);
   if (total === null) return null;
@@ -177,7 +207,7 @@ function main() {
   if (!settings) return;
   const input = JSON.parse(readFileSync(0, "utf8"));
   const cwd = input.cwd || process.cwd();
-  const t = target(input, cwd);
+  const t = target(input, cwd, settings.minLines);
   if (!t || !(t.lines > settings.minLines)) return;
   const project = basename(process.env.CLAUDE_PROJECT_DIR || cwd);
   if (!t.log) return count(settings.readLog, project, "long-read", t.lines);
