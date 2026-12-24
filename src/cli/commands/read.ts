@@ -23,15 +23,21 @@ function parseArgs(args: string[]) {
   if (!task) return undefined;
   const files: string[] = [];
   let chore = "misc";
+  let stdin = false;
   for (let i = 1; i < args.length; i += 2) {
     const option = args[i];
+    if (option === "--stdin") {
+      stdin = true;
+      i--;
+      continue;
+    }
     const value = args[i + 1];
     if (value === undefined || value.startsWith("--")) return undefined;
     if (option === "--file") files.push(...value.split(",").filter(Boolean));
     else if (option === "--chore") chore = value;
     else return undefined;
   }
-  return { task, files, chore };
+  return { task, files, chore, stdin };
 }
 
 async function claudeOnlyMatcher(root: string) {
@@ -97,7 +103,7 @@ function launchReader(
 
 export async function runRead(args: string[], cwd: string, options: ReadOptions = {}): Promise<number> {
   const request = parseArgs(args);
-  if (!request) return report('usage: meto-cli read "<task>" [--file a,b] [--chore C]');
+  if (!request) return report('usage: meto-cli read "<task>" [--file a,b] [--chore C] [--stdin]');
   const policy = await readPolicy();
   if (!policy.reader) return report("no reader in the policy; read it yourself.");
 
@@ -109,7 +115,8 @@ export async function runRead(args: string[], cwd: string, options: ReadOptions 
     task: request.task, files: files.join(","), chore: request.chore, project: basename(root),
   });
   if (!program) return report(READER_FAILED);
-  const result = await launchReader(program, readerArgs, cwd, options.stdin).catch(() => undefined);
+  // Input goes to the reader only when asked: Claude's shell gives meto an input that never ends.
+  const result = await launchReader(program, readerArgs, cwd, request.stdin ? options.stdin : undefined).catch(() => undefined);
   if (!result) return report(READER_FAILED);
   if (result.code !== 0) {
     if (result.stderrNeedsNewline) process.stderr.write("\n");

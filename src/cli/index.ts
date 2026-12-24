@@ -40,7 +40,7 @@ Commands:
   board                        Live board of the slices (arrows move, enter opens a card, b backlog, q quits)
   doctor                       Say what is missing for the tester to do its job, and how to fix it
   policy                       Show the meto settings read from METO_POLICY
-  read "<task>" [--file a,b] [--chore C]
+  read "<task>" [--file a,b] [--chore C] [--stdin]
                                Hand a reading chore to the policy's reader
   usage [--month yyyy-mm]      Report a month of local reading
 

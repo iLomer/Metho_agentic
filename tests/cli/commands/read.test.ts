@@ -69,9 +69,16 @@ describe("meto read", () => {
     await setReader('{task} [-File {files}] "{chore}"');
     const stdin = Readable.from(["hello\n", "reader\n"]);
 
-    expect(await runRead(["summarize"], dir, { stdin })).toBe(0);
+    expect(await runRead(["summarize", "--stdin"], dir, { stdin })).toBe(0);
     expect(JSON.parse(stdout)).toEqual({ args: ["summarize", "misc"], stdin: "hello\nreader\n" });
     expect(stderr).toBe("");
+  });
+
+  it("passes no input without --stdin, so a never-ending input can't hang the reader", async () => {
+    await setReader("{task}");
+    const stdin = new Readable({ read() {} });
+    expect(await runRead(["summarize"], dir, { stdin })).toBe(0);
+    expect(JSON.parse(stdout)).toEqual({ args: ["summarize"], stdin: "" });
   });
 
   it("refuses Claude-only files before starting the reader", async () => {
