@@ -9,11 +9,23 @@ const readme = read("README.md");
 const changelog = read("CHANGELOG.md");
 
 describe("README", () => {
+  it("README explains the policy's meto part, Claude-only paths and a reader without a shell", () => {
+    const start = readme.indexOf("## Local reader");
+    expect(start).toBeGreaterThan(0);
+    const part = readme.slice(start, readme.indexOf("\n## CLI reference", start));
+    for (const t of ["METO_POLICY", "## meto", "reader-min-lines", "read-log", "## Claude-only paths", "--stdin", "no shell", "draft", "the reader's own exit code", "absolute paths", "double quotes"]) expect(part).toContain(t);
+    expect(part).not.toMatch(/reader fails\) it says to do the chore yourself and exits 2/);
+  });
+  it("CHANGELOG lists meto read under 2.3.0", () => {
+    const start = changelog.indexOf("## [2.3.0]");
+    expect(start).toBeGreaterThan(0);
+    expect(changelog.slice(start, changelog.indexOf("\n## [", start + 5))).toContain("meto read");
+  });
   it("README shows the plugin install commands", () => {
     for (const c of INSTALL_COMMANDS) expect(readme).toContain(c);
   });
   it("README names every CLI command", () => {
-    for (const c of ["init", "status", "slice", "migrate", "gate", "move", "board", "doctor"]) expect(readme).toMatch(new RegExp(`meto-cli(@\\S+)? ${c}`));
+    for (const c of ["init", "status", "slice", "migrate", "gate", "move", "board", "doctor", "policy", "read", "usage"]) expect(readme).toMatch(new RegExp(`meto-cli(@\\S+)? ${c}`));
   });
   it("README describes gate, move, the round limit and the board", () => {
     for (const t of ["meto-cli gate", "meto-cli move", "3 rounds", "live board"]) expect(readme).toContain(t);

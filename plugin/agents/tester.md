@@ -39,6 +39,10 @@ A slice back for another round has a `## History` section naming its earlier gat
 
 When your slices are reviewed, return. Never wait for the developer, for a fix or for a reply.
 
+## Long reading
+
+Run `meto policy` once when you start. If it shows no `reader:` line, skip this section. If it does: to find where a long gate log or test output failed, run `meto read "<what you need>" --file <path> --chore logs` first, then read the lines its answer points to. Its answer is a draft: base your verdict on what you read and ran yourself, never on its answer. `meto read` refuses the project's Claude-only paths; read those yourself, and do the same when it fails, and say so in your final reply.
+
 ## Shell commands
 
 Run one simple command per shell call: no `;`, `&&`, `|`, subshells, `for` loops or heredocs. Write file contents with the Write tool, and check an exit code by reading the command's own result. The project's allow list matches simple commands only, and a compound command is refused.

@@ -77,11 +77,15 @@ In the JSON form only these three keys are allowed: `dryRun` must be `true` or `
 - `followUps`: work the agents noticed but did not do. Turn the ones worth doing into slices with `/meto:slices`.
 - `problems`: problems from `meto status` and agents that failed or replied with something unreadable, each as `<who>: <message>`. A failed agent does not stop the round. Only a slice file whose status cannot be read (no `Status:` line, or a status meto does not know) reads as `backlog` and is not built. Other problems leave the status as written, so cook still builds the slice: an unknown header key, a title that does not match the file name, or an epic that is not in the domain map (that slice counts as unowned and goes to the developer).
 
+## Long logs
+
+If `meto policy` shows a reader, find what you need in a long gate file or log through `meto read "<what you need>" --file <path> --chore logs` first, then read the lines its answer points to. Its answer is a draft; it never decides a slice's status.
+
 ## By hand, without workflows
 
 The same order, launched yourself. You need `meto status --json`: the plain `meto status` shows the `run together` line, but not which ready or testing slices have no epic, nor the epics' models.
 
-`meto` is on PATH only inside Claude's shell tools (the plugin adds it). From your own terminal, run `npx meto-cli@2.2.0 status --json` instead.
+`meto` is on PATH only inside Claude's shell tools (the plugin adds it). From your own terminal, run `npx meto-cli@2.3.0 status --json` instead.
 
 1. Run `meto status --json`.
 2. For each epic in `runTogether`, launch `@meto:epic`, naming the epic id, its owned paths (`epics[].owns`), and its ready slices (`epics[].ready`), with the epic's model (`epics[].model`, unless it is `none`). These can run at the same time.

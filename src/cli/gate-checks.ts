@@ -2,13 +2,13 @@ import { runGit } from "./git.js";
 
 export const DOD_PATH = "ai/workflows/definition-of-done.md";
 
-function sectionLines(md: string, heading: RegExp): string[] {
-  const lines = md.split(/\r?\n/);
+export function sectionLines(md: string, heading: RegExp, endHeading = /^## /): string[] {
+  const lines = md.replace(/^\uFEFF/, "").split(/\r?\n/);
   const start = lines.findIndex((l) => heading.test(l));
   if (start < 0) return [];
   const items: string[] = [];
   for (const line of lines.slice(start + 1)) {
-    if (line.startsWith("## ")) break;
+    if (endHeading.test(line)) break;
     if (line.trim().startsWith("```")) continue;
     const item = line
       .trim()
@@ -31,7 +31,11 @@ export function parseProtectedPaths(md: string): string[] {
   return sectionLines(md, /^##\s+Protected paths\s*$/i);
 }
 
-function globToRegExp(pattern: string): RegExp {
+export function parseClaudeOnlyPaths(md: string): string[] {
+  return sectionLines(md, /^##\s+Claude-only paths\s*$/i);
+}
+
+function globToRegExp(pattern: string, ignoreCase = false): RegExp {
   let p = pattern.replace(/^\.\//, "");
   if (p.endsWith("/")) p += "**";
   let re = "";
@@ -51,7 +55,12 @@ function globToRegExp(pattern: string): RegExp {
       re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
     }
   }
-  return new RegExp(`^${re}$`);
+  return new RegExp(`^${re}$`, ignoreCase ? "i" : "");
+}
+
+export function pathMatcher(patterns: string[], ignoreCase = false): (path: string) => boolean {
+  const matchers = patterns.map((p) => globToRegExp(p, ignoreCase));
+  return (path) => matchers.some((matcher) => matcher.test(path));
 }
 
 /** Files changed outside ai/, from `git status`; empty when git cannot say. */
@@ -74,7 +83,7 @@ export async function uncommittedOutsideAi(root: string): Promise<string[]> {
 
 /** Protected files (and the definition of done) that the commits edited, moved or deleted; new files do not count. */
 export async function editedProtected(root: string, commits: string[], patterns: string[]): Promise<string[]> {
-  const matchers = [DOD_PATH, ...patterns].map(globToRegExp);
+  const isProtected = pathMatcher([DOD_PATH, ...patterns]);
   const hit = new Set<string>();
   for (const sha of commits) {
     let diff: string;
@@ -86,7 +95,7 @@ export async function editedProtected(root: string, commits: string[], patterns:
     for (const line of diff.split(/\r?\n/)) {
       const [status, ...paths] = line.split("\t");
       if (!status || status.startsWith("A")) continue;
-      for (const p of paths) if (matchers.some((r) => r.test(p))) hit.add(p);
+      for (const p of paths) if (isProtected(p)) hit.add(p);
     }
   }
   return [...hit];

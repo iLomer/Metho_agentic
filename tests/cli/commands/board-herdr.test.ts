@@ -229,7 +229,8 @@ describe("board in Herdr", () => {
     await write("slice-006", "blocked", "**Blocker:** q\n");
     const { input, done } = await startBoard();
     const report = ["pane", "report-metadata", "w1:p1", "--source", "meto", "--token", "meto=2 building · 1 needs you"];
-    await vi.waitFor(async () => expect(await calls()).toContainEqual(report));
+    // A busy machine can take over a second to start the board.
+    await vi.waitFor(async () => expect(await calls()).toContainEqual(report), { timeout: 10_000 });
     input.emit("data", "q");
     expect(await done).toBe(0);
     expect((await calls()).filter((c) => c[1] === "label")).toEqual([]);

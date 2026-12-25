@@ -16,11 +16,12 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function run(script: string, projectDir = dir) {
-  const r = spawnSync(process.execPath, [join(HOOKS, script)], {
-    env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir },
-    encoding: "utf8",
-  });
+/** Runs a hook. The machine's own METO_POLICY is left out unless `policy` names one. */
+function run(script: string, projectDir = dir, policy?: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PROJECT_DIR: projectDir };
+  delete env.METO_POLICY;
+  if (policy !== undefined) env.METO_POLICY = policy;
+  const r = spawnSync(process.execPath, [join(HOOKS, script)], { env, encoding: "utf8" });
   return { status: r.status, stdout: r.stdout };
 }
 
@@ -64,6 +65,33 @@ describe("session-start", () => {
   it("the primer says to run the retro once when a spec or epic is done", () => {
     project();
     expect(run("session-start.mjs").stdout).toMatch(/^- .*last slice of a spec or epic.*meto:retro once/m);
+  });
+
+  const READER_LINE = /^- .*`meto read`.*draft.*not for a file you will edit/m;
+
+  function policy(body: string): string {
+    const file = join(dir, "policy.md");
+    writeFileSync(file, body);
+    return file;
+  }
+
+  it("tells Claude to hand long reading to `meto read` when the policy has a reader", () => {
+    project();
+    expect(run("session-start.mjs", dir, policy("## meto\n- reader: some-tool {task}\n")).stdout).toMatch(READER_LINE);
+  });
+
+  it("says nothing of `meto read` without a reader or a policy", () => {
+    project();
+    expect(run("session-start.mjs").stdout).not.toContain("meto read");
+    expect(run("session-start.mjs", dir, policy("## meto\n- read-log: x\n")).stdout).not.toContain("meto read");
+    expect(run("session-start.mjs", dir, join(dir, "missing.md")).stdout).not.toContain("meto read");
+  });
+
+  it("leaves the handoff at least 600 bytes with a reader set", () => {
+    project("x".repeat(580) + "\nEND\n");
+    const out = run("session-start.mjs", dir, policy("## meto\n- reader: some-tool {task}\n")).stdout;
+    expect(out).toMatch(READER_LINE);
+    expect(out).toContain("END");
   });
 
   it("leaves the handoff at least 600 bytes", () => {
@@ -186,6 +214,14 @@ describe("hooks.json", () => {
     expect(cfg.hooks.PreCompact).toHaveLength(1);
     expect(cfg.hooks.PreCompact[0].hooks).toEqual([
       { type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/pre-compact.mjs"' },
+    ]);
+  });
+  it("wires the read guard on Read and Bash", () => {
+    expect(cfg.hooks.PreToolUse).toEqual([
+      {
+        matcher: "Read|Bash",
+        hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/read-guard.mjs"' }],
+      },
     ]);
   });
 });

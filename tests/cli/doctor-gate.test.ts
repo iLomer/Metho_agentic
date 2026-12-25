@@ -23,6 +23,10 @@ async function problems(gate: string[], scripts?: Record<string, string>, bom = 
 const notes = async (): Promise<string> => (await checkGate(root)).filter((f) => f.note).map((f) => f.problem).join("\n");
 
 describe("parseGateCommands", () => {
+  it("reads a definition of done that starts with a byte-order mark", () => {
+    expect(parseGateCommands("\uFEFF## Gate\nnpm test\n")).toEqual(["npm test"]);
+  });
+
   it("reads commands in a code fence, a numbered list or a checklist, and skips a placeholder", () => {
     const md = "## Gate\n```bash\nnpm run lint\n```\n1. npm test\n- [ ] npm run build\n<one command per line>\n";
     expect(parseGateCommands(md)).toEqual(["npm run lint", "npm test", "npm run build"]);

@@ -27,7 +27,7 @@ Restart Claude Code after this if it is open: the plugin loads only in a new ses
 Then set meto up in the project, once:
 
 ```bash
-npx meto-cli@2.2.0 init
+npx meto-cli@2.3.0 init
 ```
 
 `init` asks for the project name and the stack. It writes `CLAUDE.md`, the `ai/` folder, `.gitignore`, `.claude/settings.json` (permissions, the plugin and its marketplace with auto-update) and, for a known stack, `.claude/rules/stack.md`. It never overwrites a file you have; `settings.json` is merged. It runs `git init` when the folder is not a repository yet, and it never commits. Commit what it wrote yourself.
@@ -41,8 +41,8 @@ Then open Claude Code in the folder and describe the work you want done.
 This works for a project with no tests too.
 
 1. Make a branch. If the project has meto 0.x (an `ai/tasks/` folder), run `migrate` first: see [Upgrading from 0.x](#upgrading-from-0x).
-2. Run `npx meto-cli@2.2.0 init`. It adds what is missing and keeps every file you have.
-3. Run `npx meto-cli@2.2.0 doctor`. It lists what still keeps the work from being tested, and how to fix each point.
+2. Run `npx meto-cli@2.3.0 init`. It adds what is missing and keeps every file you have.
+3. Run `npx meto-cli@2.3.0 doctor`. It lists what still keeps the work from being tested, and how to fix each point.
 4. If it says there is no `## Gate` section, paste the one it prints into `ai/workflows/definition-of-done.md`. Keep the test command in it even when the project has no tests yet. Leave out a command that already fails today, and make fixing it its own slice.
 5. Commit this on its own. A slice that edits the definition of done fails its gate, so the Gate has to be there first.
 6. Install the plugin (above), then restart Claude Code. The plugin loads only in a new session: in the old one `/meto:cook` fails, and building slices by hand instead skips the tester.
@@ -130,11 +130,39 @@ No agent waits for another. Each takes its slices, does the work and returns.
 
 Each agent keeps notes in `.claude/agent-memory/` (`meto-developer/`, `meto-tester/`, `meto-epic-<ID>/`). It reads its folder when it starts, adds what it learned before it returns, and commits that folder.
 
-The handoff is `ai/handoff/current.md`. The main session overwrites it before a session ends, and `/meto:pr` and `/meto:retro` write it too. When a session starts, the plugin prints a short primer and the start of the handoff. Claude Code shows only about 2 KB of that, so about 600 bytes of the handoff fit. Put what matters most first; the session is told to read the file for the rest.
+The handoff is `ai/handoff/current.md`. The main session overwrites it before a session ends, and `/meto:pr` and `/meto:retro` write it too. When a session starts, the plugin prints a short primer and the start of the handoff. Claude Code shows only about 2 KB of that, so about 600 bytes of the handoff fit (about 500 when a local reader is set). Put what matters most first; the session is told to read the file for the rest.
+
+## Local reader
+
+meto can hand reading chores (a long log, a test run, a file Claude only needs to understand) to a local model or any other program you choose, so Claude reads the short answer instead of the whole file. It is off unless you turn it on, and nothing in a project changes.
+
+Set `METO_POLICY` to a Markdown file of your own, outside the repository, with a `## meto` section:
+
+```markdown
+## meto
+- reader: my-reader --task {task} [--files {files}] --chore {chore} --project {project}
+- reader-min-lines: 300
+- reader-log: /path/to/reader-usage.jsonl
+- read-log: /path/to/claude-reads.jsonl
+- claude-weekly: /path/to/claude-weekly.txt
+```
+
+- `reader` is the command meto runs, with `{task}`, `{files}` (absolute paths, comma-separated), `{chore}` and `{project}` filled in. A part in `[ ]` is dropped when a placeholder in it is empty. meto starts it with no shell, so each filled-in value stays one argument: name a program, not a shell line (for a script, the interpreter and the script, for example `pwsh -NoProfile -File /path/to/reader.ps1`). Use absolute paths: the reader runs in the folder `meto read` runs from. Put double quotes around a path with spaces, or it becomes two arguments.
+- `reader-min-lines` is what counts as long (300 by default).
+- `reader-log` is where your reader logs its calls, one JSON line each: `ts`, `project`, `chore`, `in_tokens`, `out_tokens`. `read-log` is where meto's read guard counts Claude's own long reads (counts only, never content). `claude-weekly` is a text file of your own where each line that starts with a date and holds a percentage is one week of Claude use. All three are optional; they feed `meto-cli usage`.
+
+With a reader set:
+- `meto-cli read "<what you need>" --file a,b --chore logs` runs the reader and prints what it prints: that is the answer. Input is passed on only with `--stdin`. When it can't help it says to do the chore yourself: with exit 2 when there is no reader, a file is missing or the reader can't start, and with the reader's own exit code when the reader exits with an error.
+- The session start, the agents and the cook guide tell Claude to use it for facts from long input, then read only the lines the answer points to. The answer is a draft: never the tester's verdict, never for a file about to be edited.
+- The read guard stops Claude's first read of a long log in a session with a pointer to `meto read`; the same read again goes through.
+- `meto-cli usage [--month yyyy-mm]` reports the month by project and chore: reader calls and tokens, Claude's own long reads, and your weekly Claude use.
+- `meto-cli policy` shows what meto read from the policy file.
+
+A project can keep files away from the reader. List them in `ai/workflows/definition-of-done.md` under `## Claude-only paths`, one pattern a line (`*`, `**` and `?` work, as under `## Protected paths`). `meto read` refuses them, and files in a project nested inside one that lists them, however the path is spelled.
 
 ## CLI reference
 
-Run any command with `npx meto-cli@2.2.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
+Run any command with `npx meto-cli@2.3.0 <command>`. Inside Claude Code the plugin also puts a `meto` command on the path for its skills and agents.
 
 | Command | What it does |
 |---|---|
@@ -146,6 +174,9 @@ Run any command with `npx meto-cli@2.2.0 <command>`. Inside Claude Code the plug
 | `meto-cli move <slice> <status> [--agent L] [--reason R] [--blocker B] [--question Q]` | Moves a slice to a status and commits its file. It keeps the History, the 3-round limit and the `done/` folder. `in-progress` back to `todo` needs `--reason`. `in-progress` without a meto agent in `--agent` works, but warns that the slice still needs the tester. |
 | `meto-cli board` | A live board of the slices in the terminal: each card is a rounded box with the slice's number, title, where it is, and one row of gate and review badges per round (green pass, red fail, yellow conditional pass, grey not run yet). Arrows move and `enter` opens a card: a sidebar lists the slice file, its spec and each round's gate and score files with their verdicts (`↑`/`↓` choose one), and the chosen file is drawn readable, a gate or score file with its verdict and Summary first. PgUp/PgDn, `j`/`k` and Home/End scroll it, Esc goes back to the board. `o` opens the selected card's slice file, or in an open card the chosen file, in `$VISUAL`, `$EDITOR` or the system's default app, `b` shows the backlog, `q` quits. It uses 24-bit colour when `COLORTERM` is `truecolor` or `24bit`, and the basic 16 colours otherwise. Inside Herdr `meto-cli board --open` opens it in its own pane, which closes when you quit; anywhere else it opens nothing and prints the folder and the `npx` command that starts the board in another terminal. To see the session's count in Herdr, add `$meto` to `[ui.sidebar.agents] rows` in Herdr's `config.toml`. |
 | `meto-cli doctor` | Says in plain words what keeps the project's work from being tested, and how to fix it: no Gate, a Gate that surely runs no tests, hides a failure or passes without any, a missing tester rubric, handoffs nobody sliced, code committed for slices that still wait to be built, and permissions that let agents push, delete or run anything. It reports only what it is sure of, and prints a note when it can't tell whether a command runs the tests: no finding is not a proof. It writes nothing. It exits 1 when it finds a problem. |
+| `meto-cli policy` | Shows the `## meto` settings read from the file `METO_POLICY` names, or says none is set. |
+| `meto-cli read "<task>" [--file a,b] [--chore C] [--stdin]` | Hands a reading chore to the policy's reader and prints its answer, a draft. Refuses the project's Claude-only paths. Says to do the chore yourself when it can't help: exit 2 when there is no reader, a file is missing or the reader can't start, or the reader's own exit code when it fails. See Local reader. |
+| `meto-cli usage [--month yyyy-mm]` | Reports a month (the current one by default) of reader calls, Claude's own long reads and weekly Claude use, from the logs the policy names. |
 | `meto-cli --help`, `--version` | Shows help, or the installed version. |
 
 ## Upgrading from 0.x
@@ -155,13 +186,13 @@ Run `migrate` before or after the plugin install commands; the order does not ma
 First look at what would change. This writes nothing:
 
 ```bash
-npx meto-cli@2.2.0 migrate --check
+npx meto-cli@2.3.0 migrate --check
 ```
 
 Then run it. It lists the changes again and asks before it applies them:
 
 ```bash
-npx meto-cli@2.2.0 migrate
+npx meto-cli@2.3.0 migrate
 ```
 
 What happens:
